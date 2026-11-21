@@ -2,7 +2,7 @@
 """Builds mod/EnderalAllTogether.esp from the player's own Enderal SE plugins.
 
 Turns Second Breath (ranks I-V) and the Staff of Healing into channeled spells with a visible
-golden beam, like Lightning (Calia's healing light beam, with Flame Bite's reach). In co-op the old version was a charged, invisible hit on the target actor:
+golden beam, like Lightning: Calia's healing light beam for the spell, a gold life drain stream for the staves. In co-op the old version was a charged, invisible hit on the target actor:
 on the partner's game the remote caster's aim never quite matches, so heals kept missing.
 A beam is simulated on every game, so the healed player's own game sees it land.
 
@@ -21,18 +21,40 @@ import zlib
 MASTERS = ["Skyrim.esm", "Update.esm", "Enderal - Forgotten Stories.esm"]
 FS = "Enderal - Forgotten Stories.esm"
 
-# The beam: our copy of DA09BeamProjectile (Calia's golden healing light, a real beam like Lightning), without its quest
-# sound loop. DA09's beam lives 0.4 s and relaunches every 0.001 s: up to ~400 beams at once, a blinding burst on the
-# target and a hit every frame. It now relaunches like Lightning (ShockBoltConAim, every 0.15 s) with Flame Bite's reach
-# (FlamesProjectile, 768). Each beam lives a little longer than the relaunch so they join into one steady beam
-# (with no lifetime, like Lightning's, DA09's model barely shows).
-BEAM_SOURCE, BEAM = 0x000D561B, 0x03000803
-BEAM_SPEED, BEAM_RANGE, BEAM_LIFETIME, BEAM_RELAUNCH = 20000.0, 768.0, 0.2, 0.15
+# The staves' beam: our copy of Vampiric Drain's life drain stream (AbsorbBeam01: a flame-type projectile, a stream that
+# travels out and stops on what it hits) painted gold: tools/make_beam_nif.py's HealBeam.nif, and a gold copy of its red
+# light. Its quest sound loop is left out (the spell's cast loop plays). Beam-type models didn't work: the game draws
+# a plain beam mesh out to the projectile's full range (Calia's DA09 beam ran on through the healed player), and
+# procedural ones look like lightning.
+BEAM_SOURCE, BEAM = 0x000ABEFD, 0x03000803
+BEAM_SPEED, BEAM_RANGE, BEAM_LIFETIME, BEAM_RELAUNCH = 20000.0, 540.0, 0.0, 0.15
+BEAM_MODEL = b"EnderalAllTogether\\HealBeam.nif"
+# Second Breath's beam (every rank): our copy of DA09BeamProjectile, Calia's golden healing light, a real beam like
+# Lightning. It relaunches like Lightning and each beam lives a little longer than the relaunch, so they join into one
+# steady beam (DA09's own: 0.4 s lives, relaunched every 0.001 s, a blinding burst). Same reach as the staves' stream.
+# The game draws its plain beam mesh out to the full range, so it can show past the healed player.
+SPELL_BEAM_SOURCE, SPELL_BEAM = 0x000D561B, 0x03000813
+SPELL_BEAM_LIFETIME = 0.2
+# The staves' heal effect: its own copy of the heal so it keeps the stream while Second Breath I shows Calia's beam.
+STAFF_HEALTH = 0x03000814
+RED_LIGHT, GOLD_LIGHT = 0x000ABEFE, 0x03000812  # MagicLightAbsorbHealthProjectile and our gold copy
+GOLD = bytes([255, 196, 92])  # light colour (r, g, b)
 # A beam hits many times a second and every hit is a new effect on the target, so everything a hit shows is added again
-# each time. Hits use an empty impact data set (without any set the game played its default punch sound on every hit,
-# and DA09's light burst flashed like fireworks), no hit shader (it flickered) and no hit art (Restoration's swirl
-# stacked into a white ball over the target). _00E_VisionControl plays that glow and swirl once per channel instead.
+# each time. Hits use an empty impact data set (without any set the game played its default punch sound on every hit),
+# no hit shader (it flickered) and no hit art (Restoration's swirl stacked into a white ball over the target).
+# _00E_VisionControl plays that glow and swirl once per channel instead.
 NO_IMPACT = 0x03000805
+# Where the beam lands: a small golden flash, Calia's own beam impact (DA09LightBeamImpact01.nif), as the projectile's
+# explosion (Skyrim's own beams do the same; impact sets only show on walls and floors, not on actors). Each hit
+# leaves one, so sweeping the beam leaves a short fading trail. Copied from the Labyrinthian beam's impact explosion:
+# no force, no damage, no sound.
+PROJ_EXPLOSION = 0x2  # projectile flag: explodes where it hits
+BEAM_POP_SOURCE, HIT_POP = 0x0010A292, 0x03000810
+HIT_FLASH_MODEL = b"Magic\\DA09LightBeamImpact01.nif"
+
+# Tavern games in co-op (_SAG_PlayCards_MainScript): the partner is asked whether to watch from the player's seat.
+WATCH_MESSAGES = {0x0300080E: (b"_EAT_TavernWatchCardsMSG", b"Your partner is playing Battle of Treomar."),
+                  0x0300080F: (b"_EAT_TavernWatchDiceMSG", b"Your partner is playing Morala's Dice.")}
 # Restoration's own concentration sounds (RestoreHealthConcSelf): draw, charge, ready, release, cast loop.
 HEAL_SOUNDS = [(0, 0x0003E957), (1, 0x00056622), (2, 0x0003F363), (3, 0x00057C61), (4, 0x0003E958)]
 
@@ -47,7 +69,25 @@ PERK_TEXT = {
     STEADFAST: b"Blocking and heavy armor is 5 percent more effective when your Stamina is half-filled. Furthermore, "
                b"when your Health falls below 15 percent, enemy attacks give you 2 seconds of half weapon damage and no stagger.",
 }
-MOD_INCOMING_STAGGER, MOD_INCOMING_DAMAGE, MULTIPLY = 33, 36, 3  # perk entry points (tabs: 2 and 3), function
+MOD_ATTACK_DAMAGE, MOD_INCOMING_STAGGER, MOD_INCOMING_DAMAGE, MULTIPLY = 35, 33, 36, 3  # perk entry points (tabs: 3, 2, 3), function
+MGEF_IMAGE_SPACE, MGEF_PERK = 132, 136  # MGEF DATA offsets: image space modifier while the effect lasts, perk to apply
+
+# Arcane fever at 100 killed you (_00E_EPUpdateFunctions). In co-op you respawn instead of reloading, and the script then
+# thought you were still dead: the fever system stopped and the fever kept climbing past 100. Now 100 gives the
+# "Overwhelming Arcane Fever" ability until the fever drops below 100 again: Magicka and Stamina gone, attacks deal no
+# damage (a hidden perk), and the screen turns red (the effect's image space, so it survives saving and loading).
+# Health stays: taking it would kill you again. Copies of Enderal's 40 fever stage and of its Damage Health effect.
+FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD = 0x0010375A, 0x000FFCDF, 0x000FD7DB
+FEVER_IMOD, FEVER_MAGICKA, FEVER_STAMINA, FEVER_100, FEVER_PERK = 0x03000806, 0x03000807, 0x03000808, 0x03000809, 0x0300080A
+MAGICKA, STAMINA, HIDE_IN_UI = 25, 26, 0x8000
+FEVER_DRAIN = 10000.0  # more than anyone's Magicka or Stamina: both read 0 while it lasts
+FEVER_RED = (1.0, 0.0, 0.0, 0.6)  # tint (r, g, b, strength); 0.8/0.05/0.05 at 0.45 came out purple in Enderal's light
+# The red screen and the no-damage perk sit on their own hidden effect, a copy of Enderal's _00E_AbSlowTime (an ability
+# effect that shows an image space); with them on the Magicka effect, Magicka wasn't taken.
+ABILITY_SCREEN, FEVER_SCREEN = 0x0013FB3D, 0x03000811
+FEVER_100_NAME = b"Overwhelming Arcane Fever"
+FEVER_100_TEXT = (b"Your Magicka and Stamina are gone and your attacks deal no damage until your Arcane Fever "
+                  b"falls below 100.")
 CONCENTRATION, AIMED = 2, 2
 # A short charge before the beam fires: the hand glows and the charge sound plays, so the beam doesn't just pop out.
 # Concentration spells can charge (Enderal's Ice Breath charges for a second).
@@ -178,11 +218,11 @@ def set_u32(blob, offset, value):
     return bytes(b)
 
 
-def channel_effect(subs, edid=None, heal_sounds=True):
+def channel_effect(subs, edid=None, heal_sounds=True, projectile=SPELL_BEAM):
     for sub in subs:
         if sub[0] == "DATA":
             d = bytearray(sub[1])
-            struct.pack_into("<I", d, 72, BEAM)
+            struct.pack_into("<I", d, 72, projectile)
             struct.pack_into("<II", d, 80, CONCENTRATION, AIMED)
             struct.pack_into("<I", d, 32, 0)  # hit shader
             struct.pack_into("<I", d, 96, 0)  # hit effect art
@@ -266,11 +306,75 @@ def group(label, records):
     return b"GRUP" + struct.pack("<I", 24 + len(body)) + label.encode() + struct.pack("<iHHI", 0, 0, 0, 0) + body
 
 
+def overwhelming_fever(sky, sky_strings):
+    """Arcane fever 100: red image space, Magicka and Stamina drain effects, and the ability that holds them."""
+    typ, flags, subs = sky[BERSERKER_IMOD]  # static (not animated) orange tint while Berserker lasts
+    subs = [list(sub) for sub in subs]
+    for sub in subs:
+        if sub[0] == "EDID":
+            sub[1] = b"_EAT_OverwhelmingFeverIMOD\0"
+        elif sub[0] == "TNAM":  # tint keys: time, r, g, b, strength
+            sub[1] = b"".join(struct.pack("<5f", struct.unpack_from("<f", sub[1], i)[0], *FEVER_RED)
+                              for i in range(0, len(sub[1]), 20))
+    imods = [record("IMAD", FEVER_IMOD, flags, subs)]
+
+    effects = []
+    for new_id, av, edid, name in ((FEVER_MAGICKA, MAGICKA, "_EAT_OverwhelmingFeverMagicka", b"Damage Magicka"),
+                                   (FEVER_STAMINA, STAMINA, "_EAT_OverwhelmingFeverStamina", b"Damage Stamina")):
+        typ, flags, subs = sky[DAMAGE_HEALTH_CONSTANT]
+        subs = [list(sub) for sub in subs]
+        for sub in subs:
+            if sub[0] == "EDID":
+                sub[1] = edid.encode() + b"\0"
+            elif sub[0] == "FULL":
+                sub[1] = name + b"\0"
+            elif sub[0] == "DNAM":
+                sub[1] = FEVER_100_TEXT + b"\0" if new_id == FEVER_MAGICKA else b"\0"
+            elif sub[0] == "DATA":
+                d = bytearray(sub[1])
+                struct.pack_into("<i", d, 68, av)
+                if new_id != FEVER_MAGICKA:  # one line in the active effects is enough
+                    struct.pack_into("<I", d, 0, struct.unpack_from("<I", d, 0)[0] | HIDE_IN_UI)
+                sub[1] = bytes(d)
+        effects.append(record("MGEF", new_id, flags, subs))
+    typ, flags, subs = sky[ABILITY_SCREEN]
+    screen = []
+    for sub in subs:
+        if sub[0] in ("FULL", "KSIZ", "KWDA", "VMAD", "CTDA", "CIS1", "CIS2"):
+            continue
+        if sub[0] == "EDID":
+            sub = ["EDID", b"_EAT_OverwhelmingFeverScreen\0"]
+        elif sub[0] == "DATA":
+            d = bytearray(sub[1])
+            struct.pack_into("<II", d, MGEF_IMAGE_SPACE, FEVER_IMOD, FEVER_PERK)
+            sub = ["DATA", bytes(d)]
+        screen.append(list(sub))
+    effects.append(record("MGEF", FEVER_SCREEN, flags, screen))
+
+    typ, flags, subs = sky[FEVER_STAGE_40]
+    delocalize(subs, sky_strings, ("FULL", "DESC"))
+    out = []
+    for sub in subs:
+        if sub[0] in ("EFID", "EFIT", "CTDA", "CIS1", "CIS2"):
+            continue
+        if sub[0] == "EDID":
+            sub = ["EDID", b"_EAT_Arkanistenfieber100\0"]
+        elif sub[0] == "FULL":
+            sub = ["FULL", FEVER_100_NAME + b"\0"]
+        elif sub[0] == "DESC":
+            sub = ["DESC", FEVER_100_TEXT + b"\0"]
+        out.append(sub)
+    for effect in (FEVER_MAGICKA, FEVER_STAMINA):
+        out += [["EFID", struct.pack("<I", effect)], ["EFIT", struct.pack("<fII", FEVER_DRAIN, 0, 0)]]
+    out += [["EFID", struct.pack("<I", FEVER_SCREEN)], ["EFIT", struct.pack("<fII", 0.0, 0, 0)]]
+    return imods, effects, record("SPEL", FEVER_100, flags, out)
+
+
 def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else "."
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mod", "EnderalAllTogether.esp")
 
-    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, QUICK_REFLEXES_SPELL} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS)
+    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS)
     want_fs = set(OVERRIDE_MGEF) | set(SPELLS) | {ARCANE_FEVER} | set(NO_SLOW_TIME_FS)
     sky = read_records(os.path.join(folder, "Skyrim.esm"), want_sky)
     fs = read_records(os.path.join(folder, FS), want_fs)
@@ -281,6 +385,11 @@ def main():
     fs_strings = read_strings(folder, FS)
 
     effects = []
+    typ, flags, subs = sky[0x0001CEA7]
+    subs = [list(sub) for sub in subs]  # the spell's copy below changes the originals
+    delocalize(subs, sky_strings, ("FULL", "DNAM"))
+    channel_effect(subs, "_EAT_RestoreHealthConcAimedStaff", projectile=BEAM)
+    effects.append(record("MGEF", STAFF_HEALTH, flags, subs))
     for src, (new_id, edid) in COPY_MGEF.items():
         typ, flags, subs = sky[src] if src in sky else fs[src]
         delocalize(subs, sky_strings if src in sky else fs_strings, ("FULL", "DNAM"))
@@ -306,7 +415,7 @@ def main():
                     sys.exit(f"{fid:08X} is no longer a Slow Time effect")
                 sub[1] = set_u32(sub[1], 64, INERT)
                 if fid == QUICK_REFLEXES_EFFECT:
-                    sub[1] = set_u32(sub[1], 132, REFLEXES_PERK)  # perk to apply while the effect lasts
+                    sub[1] = set_u32(sub[1], MGEF_PERK, REFLEXES_PERK)  # perk to apply while the effect lasts
         if fid == QUICK_REFLEXES_EFFECT:
             subs = [sub for sub in subs if sub[0] != "VMAD"]  # its slow-time screen blur
         effects.append(record("MGEF", fid, flags, subs))
@@ -320,10 +429,59 @@ def main():
             struct.pack_into("<ff", d, 8, BEAM_SPEED, BEAM_RANGE)
             struct.pack_into("<ff", d, 76, BEAM_LIFETIME, BEAM_RELAUNCH)
             struct.pack_into("<I", d, 40, 0)  # no sound loop of its own: the spell's cast loop plays
+            struct.pack_into("<H", d, 0, struct.unpack_from("<H", d, 0)[0] | PROJ_EXPLOSION)
+            struct.pack_into("<I", d, 36, HIT_POP)
+            struct.pack_into("<I", d, 16, GOLD_LIGHT)
             sub[1] = bytes(d)
+        elif sub[0] == "MODL":
+            sub[1] = BEAM_MODEL + b"\0"
+    subs = [sub for sub in subs if sub[0] != "MODT"]  # texture hashes of the old model
     delocalize(subs, sky_strings, ("FULL",))
     projectiles = [record("PROJ", BEAM, flags, subs)]
+    typ, flags, subs = sky[SPELL_BEAM_SOURCE]
+    for sub in subs:
+        if sub[0] == "EDID":
+            sub[1] = b"_EAT_SecondBreathBeamProjectile\0"
+        elif sub[0] == "DATA":
+            d = bytearray(sub[1])
+            struct.pack_into("<ff", d, 8, BEAM_SPEED, BEAM_RANGE)
+            struct.pack_into("<ff", d, 76, SPELL_BEAM_LIFETIME, BEAM_RELAUNCH)
+            struct.pack_into("<I", d, 40, 0)  # no sound loop of its own: the spell's cast loop plays
+            struct.pack_into("<H", d, 0, struct.unpack_from("<H", d, 0)[0] | PROJ_EXPLOSION)
+            struct.pack_into("<I", d, 36, HIT_POP)  # Calia's own impact flash where it lands
+            sub[1] = bytes(d)
+    delocalize(subs, sky_strings, ("FULL",))
+    projectiles.append(record("PROJ", SPELL_BEAM, flags, subs))
+    typ, flags, subs = sky[RED_LIGHT]
+    light = []
+    for sub in subs:
+        if sub[0] == "EDID":
+            sub = ["EDID", b"_EAT_HealBeamLight\0"]
+        elif sub[0] == "DATA":
+            sub = ["DATA", sub[1][:8] + GOLD + sub[1][11:]]
+        light.append(sub)
+    lights = [record("LIGH", GOLD_LIGHT, flags, light)]
     impacts = [record("IPDS", NO_IMPACT, 0, [["EDID", b"_EAT_NoImpactSet\0"]])]
+    typ, flags, subs = sky[BEAM_POP_SOURCE]
+    pop = []
+    explosions = []
+    for sub in subs:
+        if sub[0] == "MODT":
+            continue
+        if sub[0] == "EDID":
+            sub = ["EDID", b"_EAT_HealBeamHitExplosion\0"]
+        elif sub[0] == "MODL":
+            sub = ["MODL", HIT_FLASH_MODEL + b"\0"]
+        pop.append(sub)
+    explosions.append(record("EXPL", HIT_POP, flags, pop))
+    messages = [record("MESG", fid, 0, [
+        ["EDID", edid + b"\0"],
+        ["DESC", text + b" Watch the game from their seat? You can't play along, and you're brought back afterwards.\0"],
+        ["INAM", struct.pack("<I", 0)],
+        ["DNAM", struct.pack("<I", 1)],  # message box
+        ["ITXT", b"Watch\0"],
+        ["ITXT", b"No\0"],
+    ]) for fid, (edid, text) in WATCH_MESSAGES.items()]
 
     perks = [record("PERK", REFLEXES_PERK, 0, [
         ["EDID", b"_EAT_FastReflexesPerk\0"],
@@ -347,6 +505,14 @@ def main():
             sub[1] = struct.pack("<fII", magnitude, area, REFLEXES_SECONDS)
     reflexes_spell = record("SPEL", QUICK_REFLEXES_SPELL, flags, subs)
 
+    fever_imods, fever_effects, fever_spell = overwhelming_fever(sky, sky_strings)
+    effects += fever_effects
+    perks.append(record("PERK", FEVER_PERK, 0, [
+        ["EDID", b"_EAT_OverwhelmingFeverPerk\0"],
+        ["DATA", bytes([0, 0, 1, 0, 1])],  # not playable, hidden
+        *perk_entry(MOD_ATTACK_DAMAGE, 3, 0.0),
+    ]))
+
     typ, flags, subs = sky[STAFF_ENCH]
     delocalize(subs, sky_strings, ("FULL",))
     for sub in subs:
@@ -358,9 +524,12 @@ def main():
             struct.pack_into("<f", d, 24, CHARGE_SECONDS)
             sub[1] = bytes(d)
     channel_effects_list(subs)
+    for sub in subs:
+        if sub[0] == "EFID" and struct.unpack("<I", sub[1])[0] == NEW_HEALTH:
+            sub[1] = struct.pack("<I", STAFF_HEALTH)
     enchantments = [record("ENCH", STAFF_ENCH, flags, subs)]
 
-    spells = [reflexes_spell]
+    spells = [reflexes_spell, fever_spell]
     for fid in SELECTION_SPELLS:
         typ, flags, subs = sky[fid]
         delocalize(subs, sky_strings, ("FULL", "DESC"))
@@ -378,8 +547,8 @@ def main():
         channel_effects_list(subs)
         spells.append(record("SPEL", fid, flags, subs))
 
-    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + 6
-    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x805)],
+    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + 11
+    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x815)],
               ["CNAM", b"Enderal AllTogether\0"],
               ["SNAM", b"Co-op: Second Breath and the Staff of Healing are channeled golden beams; abilities don't slow time on one game only\0"]]
     for master in MASTERS:
@@ -389,8 +558,8 @@ def main():
     with open(out, "wb") as f:
         # Bethesda's group order. Spells and enchantments look up their effects while they load, so MGEF must come
         # first: with SPEL ahead of it Second Breath lost every effect ("No effects found") and crashed on cast.
-        f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) +
-                group("PROJ", projectiles) + group("IPDS", impacts) + group("PERK", perks))
+        f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
+                group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages))
     print(f"wrote {os.path.normpath(out)}: {len(effects)} effects, {len(enchantments)} enchantment, {len(spells)} spells, "
           f"{len(projectiles)} projectile, {len(perks)} perks")
 

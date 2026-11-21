@@ -138,7 +138,12 @@ EndFunction
 ; A shared value arrived from the party. Scripts that can't listen for mod events, such as
 ; quest scripts, get their updates here.
 Function OnShared(String asKey, Int aiValue) global
-	If StringUtil.Find(asKey, "bounty:") == 0
+	If StringUtil.Find(asKey, "tg:") == 0 ; a party member's tavern game (_SAG_PlayCards_MainScript)
+		_SAG_PlayCards_MainScript kWatch = Game.GetFormFromFile(0x001462FF, "Skyrim.esm") as _SAG_PlayCards_MainScript
+		If kWatch
+			kWatch.EATOnShared(asKey, aiValue)
+		EndIf
+	ElseIf StringUtil.Find(asKey, "bounty:") == 0
 		ApplyBounty(Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as Quest, aiValue)
 	ElseIf StringUtil.Find(asKey, "nq22page:") == 0 && aiValue == 1
 		_00E_NQ22_PageSC kPage = Game.GetForm(StringUtil.Substring(asKey, 9) as Int) as _00E_NQ22_PageSC
@@ -155,6 +160,18 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
+		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
+		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
+			kSymbol.TakenByParty()
+		EndIf
+		_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue)
+	ElseIf StringUtil.Find(asKey, "mystsym:") == 0 && aiValue >= 0 ; a party member took a mystical symbol (value = its EP)
+		_00E_FS_MysticalSymbolSC kMystical = Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
+		If kMystical
+			kMystical.TakenByParty()
+		EndIf
+		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
 	EndIf
 EndFunction
 

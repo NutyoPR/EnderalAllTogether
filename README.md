@@ -28,15 +28,19 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   after Skyrim Together in your mod manager (it replaces `meshes/interface/logo/logo.nif`).
 
 **Healing other players** (`EnderalAllTogether.esp`, a light plugin that uses no load order slot)
-- Second Breath (all ranks) and the Staff of Healing are channeled golden beams, like Lightning (Calia's healing
-  light, with Flame Bite's reach), instead of a charged invisible hit. You see the beam connect with the player you're
+- Second Breath (all ranks) and the Staff of Healing are channeled golden beams, like Lightning (Second Breath:
+  Calia's golden light beam; Staff of Healing: Vampiric Drain's life drain stream painted gold), instead of a charged invisible hit. You see the beam connect with the player you're
   healing, it plays on every player's game so the heal reliably lands, and it sounds like Restoration's own channeled
   healing (no more punch sound on every hit).
+- A small golden flash shows where the beam lands, on people too; sweeping the beam leaves a short fading trail.
 - Same heal per second as vanilla: one second of beam heals, costs and adds arcane fever like one old cast (which took
   about a second: half a second of charge plus the release). Rank I: 25 Health for 24 magicka per second. Light Magic
   perks apply as before. The NPC versions and Elixir are unchanged.
 - Arcane fever builds up every second while the beam heals, and you get one message with the total when you let go,
   like Enderal's own Boon.
+- Arcane fever at 100 no longer kills you (in co-op you respawn, and Enderal then stopped tracking the fever, which
+  kept climbing past 100). Instead you get Overwhelming Arcane Fever: the screen turns red, your Magicka and Stamina
+  are gone and your attacks deal no damage. It goes away as soon as your fever drops below 100, and the fever can't climb past 100.
 - Enable `EnderalAllTogether.esp` in your plugin list, after `Enderal - Forgotten Stories.esm`. Every player needs it.
 - The plugin is generated from Enderal's own records by `tools/make_esp.py`; the names it changes are in English.
 
@@ -48,6 +52,13 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   the same moments (blocking a power attack; hit below 15 percent Health).
 - Eye of the Storm still slows time, on every player's game at once: when one player uses it, everyone's game slows
   down and speeds up again together.
+
+**Tavern games** (Battle of Treomar, Morala's Dice)
+- One player plays; while their game runs, the gambling tables are locked for the rest of the party.
+- The others are asked whether to watch. Watching puts you in the same seat with controls off: you see the same cards
+  and dice land on the table, and you're brought back when the game ends. Each game hides the other player's character
+  in the seat meanwhile, so you don't push each other out of it. Whether you watch or not, every bet, throw and result
+  shows as a notification.
 
 **Skyrim Together's quest patches**
 - Ships an empty `SkyrimTogetherQuestPatches.esp` that replaces Skyrim Together's. The original patches Skyrim's
@@ -76,6 +87,9 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   game destroys a stone someone else saved; its combat music ends for everyone.
 - NQ22's diary pages count once: a page someone else picks up only disappears for you (it used to count twice
   and hand you a copy).
+- Magical and Mystical Symbols: when one player takes a symbol, it's gone for the whole party (no more reloading
+  so the other player can take it too), and every player gets the message and the experience for it, even in
+  another cell. The count is shared.
 - Bounty boards: a bounty one player takes shows up in everyone's journal, with the same objectives, and every
   board agrees on which bounty the party is on.
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
@@ -132,6 +146,7 @@ runtime switches and puzzles in progress. The full sorted list with reasons is i
 | `src/SkyrimTogether.h` | our declaration of the Skyrim Together plugin API |
 | `mod/` | the script fixes (compiled `.pex` and patched sources) and the plugins |
 | `tools/make_esp.py` | builds `mod/EnderalAllTogether.esp` (healing beams) from Enderal's plugins |
+| `tools/make_beam_nif.py` | builds the healing beam's model (`mod/meshes/EnderalAllTogether/HealBeam.nif`) from Skyrim's meshes |
 
 Pushes build on GitHub Actions; the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes a release.
 

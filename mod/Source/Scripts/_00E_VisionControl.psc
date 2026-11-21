@@ -400,7 +400,14 @@ Event OnUpdate()
 EndEvent
 
 Function EATAddFever(float afAmount)
-	; Arcane fever is stored as negative LastFlattered.
+	; Arcane fever is stored as negative LastFlattered. It stops at 100 (Overwhelming Arcane Fever, _00E_EPUpdateFunctions).
+	float fRoom = 100.0 + PlayerRef.GetActorValue("LastFlattered")
+	If afAmount > fRoom
+		afAmount = fRoom
+	EndIf
+	If afAmount <= 0.0
+		return
+	EndIf
 	PlayerRef.ModActorValue("LastFlattered", -afAmount)
 	fEATFeverTotal += afAmount
 EndFunction

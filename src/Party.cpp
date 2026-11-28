@@ -31,6 +31,7 @@ namespace EAT::Party
         // A partner's Eye of the Storm slows this game until they say it ended, or this long after it should have. Per
         // player: with two casters, the first one ending must not speed this game up while the other's still runs.
         std::map<std::uint32_t, std::int64_t> g_slowTimeBy;  // main thread: player -> when their slowdown ends at the latest
+        std::atomic<bool>                     g_slowedByParty{ false };  // !g_slowTimeBy.empty(), readable from script threads
         constexpr std::int64_t kSlowTimeGraceMs = 3000;
         constexpr std::int64_t kMaxSlowTimeMs = 60000;
 
@@ -117,9 +118,10 @@ namespace EAT::Party
         void ShareRelease(RE::StaticFunctionTag*)
         {
             const auto now = NowMs();
-            if (now < g_quietUntil)
+            // One release per scene, even if several stop functions run (possibly on different script threads).
+            auto until = g_quietUntil.load();
+            if (now < until || !g_quietUntil.compare_exchange_strong(until, now + 2000))
                 return;
-            g_quietUntil = now + 2000;  // one release per scene, even if several stop functions run
             Net::Queue("X|release");
         }
 
@@ -147,7 +149,7 @@ namespace EAT::Party
         // True while a partner's Eye of the Storm slows this game (the talent's own end mustn't speed it up then).
         bool IsSlowedByParty(RE::StaticFunctionTag*)
         {
-            return !g_slowTimeBy.empty();
+            return g_slowedByParty;
         }
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
@@ -292,16 +294,20 @@ namespace EAT::Party
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
     {
+        // Thread-safe natives are callable from tasklets: scripts don't wait a frame for each call.
+        // Queue() is locked, the flags read here are atomics or immutable form data.
+        constexpr bool kFast = true;
+        a_vm->RegisterFunction("InCoop", kScript, InCoop, kFast);
+        a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease, kFast);
+        a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel, kFast);
+        a_vm->RegisterFunction("ShareSympathy", kScript, ShareSympathy, kFast);
+        a_vm->RegisterFunction("ShareMountReset", kScript, ShareMountReset, kFast);
+        a_vm->RegisterFunction("ShareSlowTime", kScript, ShareSlowTime, kFast);
+        a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
+        a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
+        a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
+        // Asks Skyrim Together for party and leader state: stays on the main thread.
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer);
-        a_vm->RegisterFunction("InCoop", kScript, InCoop);
-        a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease);
-        a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel);
-        a_vm->RegisterFunction("ShareSympathy", kScript, ShareSympathy);
-        a_vm->RegisterFunction("ShareMountReset", kScript, ShareMountReset);
-        a_vm->RegisterFunction("ShareSlowTime", kScript, ShareSlowTime);
-        a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative);
-        a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy);
-        a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty);
         return true;
     }
 
@@ -315,6 +321,7 @@ namespace EAT::Party
     void OnGameUnloaded()
     {
         g_slowTimeBy.clear();
+        g_slowedByParty = false;
         g_mountResets.clear();
         g_arriveUntil = 0;
     }
@@ -353,10 +360,12 @@ namespace EAT::Party
             if (std::from_chars(text.data(), text.data() + text.size(), ms).ec != std::errc{})
                 return;
             g_slowTimeBy[a_sender] = NowMs() + (std::clamp)(ms, std::int64_t{ 0 }, kMaxSlowTimeMs) + kSlowTimeGraceMs;
+            g_slowedByParty = true;
             SKSE::log::info("{}'s Eye of the Storm: slowing time here for {} ms", a_sender, ms);
             SlowTimeHere(true);
         } else if (a_message == "E|0") {
             if (g_slowTimeBy.erase(a_sender)) {
+                g_slowedByParty = !g_slowTimeBy.empty();
                 SKSE::log::info("{}'s Eye of the Storm ended{}", a_sender, g_slowTimeBy.empty() ? "" : " (another one still runs)");
                 if (g_slowTimeBy.empty())
                     SlowTimeHere(false);
@@ -403,6 +412,7 @@ namespace EAT::Party
         const auto now = NowMs();
         if (!g_slowTimeBy.empty() && std::erase_if(g_slowTimeBy, [now](const auto& a_entry) { return now > a_entry.second; }) &&
             g_slowTimeBy.empty()) {
+            g_slowedByParty = false;
             SKSE::log::info("partner's Eye of the Storm: no end received, ending it here");
             SlowTimeHere(false);
         }

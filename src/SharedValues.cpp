@@ -210,9 +210,10 @@ namespace EAT::SharedValues
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
     {
-        a_vm->RegisterFunction("IsLoaded", "EnderalAllTogether", IsLoaded);
-        a_vm->RegisterFunction("ShareValue", "EnderalAllTogether", ShareValue);
-        a_vm->RegisterFunction("GetSharedValue", "EnderalAllTogether", GetSharedValue);
+        // Thread-safe (values under g_lock, Queue() locked): callable from tasklets, no frame wait per call.
+        a_vm->RegisterFunction("IsLoaded", "EnderalAllTogether", IsLoaded, true);
+        a_vm->RegisterFunction("ShareValue", "EnderalAllTogether", ShareValue, true);
+        a_vm->RegisterFunction("GetSharedValue", "EnderalAllTogether", GetSharedValue, true);
         return true;
     }
 

@@ -25,6 +25,7 @@ Event OnLoad()
 	; Enderal AllTogether: he turned on a party member's game while this one didn't have him loaded.
 	If EnderalAllTogether.IsLoaded()
 		EnderalAllTogether.ApplySharedRace(Self)
+		EnderalAllTogether.ApplySharedDeath(Self)
 	EndIf
 EndEvent
 
@@ -91,6 +92,13 @@ Function SwapRace()
 EndFunction
 
 Event OnDeath(Actor akKiller)
+	; Enderal AllTogether: Skyrim Together only passes on a death from the game that runs his AI. Each game raises his
+	; health for the second phase on its own, so a partner's copy could reach 0 first: it died there while he kept
+	; fighting on the other game, a corpse running around. A death in the werewolf phase now kills him on every game.
+	; (Not in the first phase: there he only goes into bleedout, and a copy that died early must not skip the second.)
+	If EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace()
+		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
+	EndIf
 	If !NQ29.IsRunning()
 		NQ29.SetCurrentStageID(5)
 	EndIf

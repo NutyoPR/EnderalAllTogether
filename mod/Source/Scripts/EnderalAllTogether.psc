@@ -162,6 +162,8 @@ Function OnShared(String asKey, Int aiValue) global
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
 		ApplySharedRace(Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as Actor)
+	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
+		ApplySharedDeath(Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
 		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
@@ -187,6 +189,15 @@ Function ApplySharedRace(Actor akActor) global
 	Race kRace = Game.GetForm(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
 	If kRace && akActor.GetRace() != kRace
 		akActor.SetRace(kRace)
+	EndIf
+EndFunction
+
+; Skyrim Together only passes on an NPC's death from the game that runs its AI, so when a partner's copy dies first, it
+; lies dead there while it keeps fighting everywhere else. Scripts share such a death as "npcdead:<actor form ID>" = 1
+; and every game kills its copy too (even if essential). Also called from the NPC's OnLoad.
+Function ApplySharedDeath(Actor akActor) global
+	If akActor && !akActor.IsDead() && GetSharedValue("npcdead:" + akActor.GetFormID(), 0) == 1
+		akActor.KillEssential()
 	EndIf
 EndFunction
 

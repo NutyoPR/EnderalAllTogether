@@ -160,6 +160,8 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
+		ApplySharedRace(Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
 		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
@@ -172,6 +174,19 @@ Function OnShared(String asKey, Int aiValue) global
 			kMystical.TakenByParty()
 		EndIf
 		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
+	EndIf
+EndFunction
+
+; Skyrim Together doesn't sync an NPC's race, so a script that changes it (Arveldhiin's werewolf form) shares it under
+; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. Also called from the NPC's
+; OnLoad, for a game that didn't have it loaded when the value arrived.
+Function ApplySharedRace(Actor akActor) global
+	If !akActor || akActor.IsDead()
+		Return
+	EndIf
+	Race kRace = Game.GetForm(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
+	If kRace && akActor.GetRace() != kRace
+		akActor.SetRace(kRace)
 	EndIf
 EndFunction
 

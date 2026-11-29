@@ -192,7 +192,7 @@ Event OnDeath(Actor akKiller)
 	If CurrentCount >= NQ29_MythicalCreaturesMax.GetValueInt()
 		NQ29.SetObjectiveCompleted(0, True)
 		NQ29.SetCurrentStageID(10)
-	Else
+	ElseIf NQ29.GetStage() < 10 ; the last creature fell on a party member's game, before its count arrived here
 		NQ29.SetObjectiveCompleted(0, False)
 		NQ29.SetObjectiveDisplayed(0, True, True)
 	EndIf

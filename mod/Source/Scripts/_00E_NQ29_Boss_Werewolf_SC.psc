@@ -1,0 +1,109 @@
+Scriptname _00E_NQ29_Boss_Werewolf_SC extends Actor
+; Arveldhiin the Wanderer (NQ29): at 0 health he enters bleedout and turns into a werewolf for the second phase.
+
+Spell Property AbWerewolf Auto
+Spell Property WerewolfChange_Arveldhiin Auto ; Enderal AllTogether: no longer cast, see Transform()
+Explosion Property PowerRacialWoodElfCommandAnimalExplosion01 Auto
+Explosion Property _00E_FS_Theriantrophist_TransEXP Auto
+Explosion Property _00E_MAGEldritchShockExplosionTeleport Auto
+ImageSpaceModifier Property _00E_FS_Theriantrophist_TransformIMOD Auto
+Quest Property NQ29 Auto
+GlobalVariable Property NQ29_MythicalCreaturesMax Auto
+GlobalVariable Property NQ29_MythicalCreaturesSlain Auto
+Int Property __Config_iObjectiveIndex Auto
+
+Bool bTransformed = False
+Bool bRaceSwapped = False
+
+; Enderal AllTogether: what WerewolfChange_Arveldhiin's WerewolfTransformVisualEnderal effect used, read from the plugin
+; because new properties aren't filled on the existing reference.
+Race Function GetWerewolfRace()
+	Return Game.GetFormFromFile(0x00006BB1, "Enderal - Forgotten Stories.esm") as Race ; WerewolfBeastRaceLarge
+EndFunction
+
+Event OnLoad()
+	; Enderal AllTogether: he turned on a party member's game while this one didn't have him loaded.
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ApplySharedRace(Self)
+	EndIf
+EndEvent
+
+Event OnEnterBleedout()
+	If !bTransformed
+		bTransformed = True
+		Utility.Wait(2)
+		Self.KnockAreaEffect(1, 5000)
+		Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01, 1, False, False)
+		AbWerewolf.Cast(Self, Self)
+		Transform()
+		Self.StopCombat()
+		Utility.Wait(2.25)
+		(Game.GetFormFromFile(0x000EBECD, "Skyrim.esm") as EffectShader).Play(Self, 0.5) ; WerewolfTrans02FXS, the spell's shader
+		Utility.Wait(0.75)
+		_00E_FS_Theriantrophist_TransformIMOD.Apply(1.0)
+		Self.PlaceAtMe(_00E_FS_Theriantrophist_TransEXP, 1, False, False)
+		Self.PlaceAtMe(_00E_MAGEldritchShockExplosionTeleport, 1, False, False)
+		Self.RestoreActorValue("Health", Self.GetBaseActorValue("Health"))
+		Self.ModActorValue("Health", Self.GetBaseActorValue("Health") / 2)
+		Self.GetActorBase().SetEssential(False)
+		; the spell's script swapped the race 10 seconds in at the latest, if the idle never sent its SetRace event
+		Utility.Wait(7.0)
+		SwapRace()
+	EndIf
+EndEvent
+
+; Enderal AllTogether: this used to be WerewolfChange_Arveldhiin.Cast(Self, Self). That spell also carries a werewolf
+; type effect, which makes Skyrim Together sync his animations as a werewolf's the moment it lands, seconds before
+; SetRace actually changes his body: his animation broke on every game. The spell's script did only this, so it runs
+; here instead, and the new race is shared so the party's games swap their copy at the same moment.
+Function Transform()
+	If Self.GetRace() == GetWerewolfRace()
+		Return
+	EndIf
+	Self.EquipItem(Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor, False, True) ; ArmorFXWerewolfTransitionSkin
+	Self.RegisterForAnimationEvent(Self, "SetRace")
+	Self.PlayIdle(Game.GetFormFromFile(0x0002A59D, "Skyrim.esm") as Idle) ; IdleWerewolfTransformation
+EndFunction
+
+Event OnAnimationEvent(ObjectReference akSource, String asEventName)
+	If asEventName == "SetRace"
+		SwapRace()
+	EndIf
+EndEvent
+
+Function SwapRace()
+	If bRaceSwapped
+		Return
+	EndIf
+	bRaceSwapped = True
+	Self.UnregisterForAnimationEvent(Self, "SetRace")
+	Race kWerewolf = GetWerewolfRace()
+	If Self.GetRace() != kWerewolf
+		Self.SetRace(kWerewolf)
+	EndIf
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), kWerewolf.GetFormID())
+	EndIf
+	Armor kSkin = Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor
+	If Self.GetItemCount(kSkin) > 0
+		Self.RemoveItem(kSkin, 1, True, None)
+	EndIf
+EndFunction
+
+Event OnDeath(Actor akKiller)
+	If !NQ29.IsRunning()
+		NQ29.SetCurrentStageID(5)
+	EndIf
+	NQ29.SetObjectiveDisplayed(__Config_iObjectiveIndex, True, False)
+	NQ29.SetObjectiveCompleted(__Config_iObjectiveIndex, True)
+	NQ29_MythicalCreaturesSlain.SetValue(NQ29_MythicalCreaturesSlain.GetValue() + 1)
+	NQ29.UpdateCurrentInstanceGlobal(NQ29_MythicalCreaturesSlain)
+	Int CurrentCount = NQ29_MythicalCreaturesSlain.GetValueInt()
+	If CurrentCount >= NQ29_MythicalCreaturesMax.GetValueInt()
+		NQ29.SetObjectiveCompleted(0, True)
+		NQ29.SetCurrentStageID(10)
+	Else
+		NQ29.SetObjectiveCompleted(0, False)
+		NQ29.SetObjectiveDisplayed(0, True, True)
+	EndIf
+EndEvent

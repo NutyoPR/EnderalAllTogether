@@ -25,7 +25,7 @@ Bool bHealed = False      ; his second phase health is in place on this game
 ;   a game it reaches first starts the second phase there too (OnRaceSwitchComplete).
 ; - Skyrim Together only passes on a death from the game that runs his AI, so a death in the werewolf phase is shared
 ;   ("npcdead:", ApplySharedDeath): no more corpse running around on one game while he fights on the other.
-; - Each game counts his death in NQ29_MythicalCreaturesSlain; the plugin keeps the higher value, so it counts once.
+; - Only the game he died on counts him in NQ29_MythicalCreaturesSlain (OnDeath); every game updates the journal.
 
 ; What WerewolfChange_Arveldhiin's WerewolfTransformVisualEnderal effect used, read from the plugins because new
 ; properties aren't filled on the existing reference.
@@ -50,7 +50,14 @@ Event OnLoad()
 	Bool bWasWerewolf = Self.GetRace() == GetWerewolfRace() ; before the swap: GetRace can report the new race before it's done
 	EnderalAllTogether.ApplySharedRace(Self, False)
 	If bWasWerewolf
-		EnderalAllTogether.ApplySharedDeath(Self, False)
+		If DiedForParty()
+			EnderalAllTogether.ApplySharedDeath(Self, False)
+		ElseIf !bTransformed && !Self.IsDead()
+			; turned while this game had him loaded only briefly (or an older save): the second phase starts here too
+			bTransformed = True
+			bRaceSwapped = True
+			StartPhaseTwoFromParty()
+		EndIf
 	EndIf
 EndEvent
 
@@ -163,9 +170,10 @@ Function EndTransform()
 EndFunction
 
 Event OnDeath(Actor akKiller)
+	Bool bLocalKill = !DiedForParty()
 	; Only in the werewolf phase: in the first he only goes into bleedout, and a copy that died early there must not
 	; skip the second. Not again when the death came from the party.
-	If EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace() && !DiedForParty()
+	If bLocalKill && EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace()
 		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
 	EndIf
 	If !NQ29.IsRunning()
@@ -173,7 +181,12 @@ Event OnDeath(Actor akKiller)
 	EndIf
 	NQ29.SetObjectiveDisplayed(__Config_iObjectiveIndex, True, False)
 	NQ29.SetObjectiveCompleted(__Config_iObjectiveIndex, True)
-	NQ29_MythicalCreaturesSlain.SetValue(NQ29_MythicalCreaturesSlain.GetValue() + 1)
+	; A death that came from the party was counted where he died, and GlobalSync may have brought that count here
+	; already: adding to it again would make it count twice. Kills on two games at once both add to the same value,
+	; and GlobalSync keeps the higher one.
+	If bLocalKill
+		NQ29_MythicalCreaturesSlain.SetValue(NQ29_MythicalCreaturesSlain.GetValue() + 1)
+	EndIf
 	NQ29.UpdateCurrentInstanceGlobal(NQ29_MythicalCreaturesSlain)
 	Int CurrentCount = NQ29_MythicalCreaturesSlain.GetValueInt()
 	If CurrentCount >= NQ29_MythicalCreaturesMax.GetValueInt()

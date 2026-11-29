@@ -93,7 +93,7 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
 - Bounty boards: a bounty one player takes shows up in everyone's journal, with the same objectives, and every
   board agrees on which bounty the party is on.
 - Arveldhiin the Wanderer's werewolf phase: his animations no longer break, and he turns into a werewolf on every
-  player's game at the same moment.
+  player's game at the same moment. Killing him in that phase kills him on every game (no more corpse running around).
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
 - Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
   on that game too (its explosion still happens once). Eldritch Blood and Ghostwalk never mark your partner.

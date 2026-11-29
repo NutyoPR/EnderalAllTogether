@@ -160,6 +160,10 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
+		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
+	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
+		ApplySharedDeath(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
 		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
@@ -173,6 +177,36 @@ Function OnShared(String asKey, Int aiValue) global
 		EndIf
 		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
 	EndIf
+EndFunction
+
+; Skyrim Together doesn't sync an NPC's race, so a script that changes it (Arveldhiin's werewolf form) shares it under
+; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. An actor that isn't loaded is
+; left to its OnLoad, which calls this with abCheckLoaded False (Is3DLoaded can still be False there).
+Function ApplySharedRace(Actor akActor, Bool abCheckLoaded = True) global
+	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
+		Return
+	EndIf
+	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
+	If kRace && akActor.GetRace() != kRace
+		akActor.SetRace(kRace)
+	EndIf
+EndFunction
+
+; Skyrim Together only passes on an NPC's death from the game that runs its AI, so when a partner's copy dies first, it
+; lies dead there while it keeps fighting everywhere else. Scripts share such a death as "npcdead:<actor form ID>" = 1
+; and every game kills its copy too (even if essential). Like ApplySharedRace, an actor that isn't loaded is left to its
+; OnLoad. A shared race it doesn't have yet comes first, so it doesn't die in its old form: the NPC's
+; OnRaceSwitchComplete then calls this again (as Arveldhiin's does).
+Function ApplySharedDeath(Actor akActor, Bool abCheckLoaded = True) global
+	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded()) || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
+		Return
+	EndIf
+	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
+	If kRace && akActor.GetRace() != kRace
+		akActor.SetRace(kRace)
+		Return
+	EndIf
+	akActor.KillEssential()
 EndFunction
 
 ; A bounty board quest moved on in someone else's game: show the same objectives here (the stage itself is shared by

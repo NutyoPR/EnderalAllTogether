@@ -13,7 +13,7 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
 
 ## What it does
 
-**Script fixes** (144 scripts)
+**Script fixes** (145 scripts)
 - Wolf Blood transforms only the drinker, not every player.
 - Skill books teach only the reader; Phasmalist summons and class abilities (Ghostwalk, Eldritch Blood, Well of Life,
   Fire Arrows) act only on their user.
@@ -92,6 +92,9 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   another cell. The count is shared.
 - Bounty boards: a bounty one player takes shows up in everyone's journal, with the same objectives, and every
   board agrees on which bounty the party is on.
+- Arveldhiin the Wanderer's werewolf phase: his animations no longer break, and he turns into a werewolf on every
+  player's game at the same moment (or as soon as a player who wasn't near him comes close). Killing him in that
+  phase kills him on every game (no more corpse running around).
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
 - Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
   on that game too (its explosion still happens once). Eldritch Blood and Ghostwalk never mark your partner.

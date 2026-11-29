@@ -180,10 +180,10 @@ Function OnShared(String asKey, Int aiValue) global
 EndFunction
 
 ; Skyrim Together doesn't sync an NPC's race, so a script that changes it (Arveldhiin's werewolf form) shares it under
-; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. Also called from the NPC's
-; OnLoad, for a game that didn't have it loaded when the value arrived.
-Function ApplySharedRace(Actor akActor) global
-	If !akActor || akActor.IsDead() || !akActor.Is3DLoaded() ; not loaded here: its OnLoad does it once it is
+; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. An actor that isn't loaded is
+; left to its OnLoad, which calls this with abCheckLoaded False (Is3DLoaded can still be False there).
+Function ApplySharedRace(Actor akActor, Bool abCheckLoaded = True) global
+	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
 		Return
 	EndIf
 	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
@@ -194,11 +194,19 @@ EndFunction
 
 ; Skyrim Together only passes on an NPC's death from the game that runs its AI, so when a partner's copy dies first, it
 ; lies dead there while it keeps fighting everywhere else. Scripts share such a death as "npcdead:<actor form ID>" = 1
-; and every game kills its copy too (even if essential). Also called from the NPC's OnLoad.
-Function ApplySharedDeath(Actor akActor) global
-	If akActor && !akActor.IsDead() && GetSharedValue("npcdead:" + akActor.GetFormID(), 0) == 1
-		akActor.KillEssential()
+; and every game kills its copy too (even if essential). Like ApplySharedRace, an actor that isn't loaded is left to its
+; OnLoad. A shared race it doesn't have yet comes first, so it doesn't die in its old form: the NPC's
+; OnRaceSwitchComplete then calls this again (as Arveldhiin's does).
+Function ApplySharedDeath(Actor akActor, Bool abCheckLoaded = True) global
+	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded()) || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
+		Return
 	EndIf
+	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
+	If kRace && akActor.GetRace() != kRace
+		akActor.SetRace(kRace)
+		Return
+	EndIf
+	akActor.KillEssential()
 EndFunction
 
 ; A bounty board quest moved on in someone else's game: show the same objectives here (the stage itself is shared by

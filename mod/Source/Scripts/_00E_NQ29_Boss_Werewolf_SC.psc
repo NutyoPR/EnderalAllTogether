@@ -12,70 +12,90 @@ GlobalVariable Property NQ29_MythicalCreaturesMax Auto
 GlobalVariable Property NQ29_MythicalCreaturesSlain Auto
 Int Property __Config_iObjectiveIndex Auto
 
-Bool bTransformed = False
-Bool bRaceSwapped = False
+Bool bTransformed = False ; the second phase started on this game
+Bool bRaceSwapped = False ; he's a werewolf on this game
+Bool bHealed = False      ; his second phase health is in place on this game
 
-; Enderal AllTogether: what WerewolfChange_Arveldhiin's WerewolfTransformVisualEnderal effect used, read from the plugin
-; because new properties aren't filled on the existing reference.
+; Enderal AllTogether notes
+; - The second phase used to cast WerewolfChange_Arveldhiin. That spell also carries a werewolf type effect, which makes
+;   Skyrim Together sync his animations as a werewolf's the moment it lands, seconds before SetRace actually changes his
+;   body: his animation broke on every game. The spell's script did only what Transform() and SwapRace() do, so those
+;   run here instead.
+; - Skyrim Together doesn't sync an NPC's race, so the game that swaps him shares it ("npcrace:", ApplySharedRace), and
+;   a game it reaches first starts the second phase there too (OnRaceSwitchComplete).
+; - Skyrim Together only passes on a death from the game that runs his AI, so a death in the werewolf phase is shared
+;   ("npcdead:", ApplySharedDeath): no more corpse running around on one game while he fights on the other.
+; - Each game counts his death in NQ29_MythicalCreaturesSlain; the plugin keeps the higher value, so it counts once.
+
+; What WerewolfChange_Arveldhiin's WerewolfTransformVisualEnderal effect used, read from the plugins because new
+; properties aren't filled on the existing reference.
 Race Function GetWerewolfRace()
 	Return Game.GetFormFromFile(0x00006BB1, "Enderal - Forgotten Stories.esm") as Race ; WerewolfBeastRaceLarge
 EndFunction
 
+Armor Function GetTransitionSkin()
+	Return Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor ; ArmorFXWerewolfTransitionSkin
+EndFunction
+
+Bool Function DiedForParty()
+	Return EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("npcdead:" + Self.GetFormID(), 0) == 1
+EndFunction
+
 Event OnLoad()
-	; Enderal AllTogether: he turned on a party member's game while this one didn't have him loaded.
-	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ApplySharedRace(Self)
-		EnderalAllTogether.ApplySharedDeath(Self)
+	If !EnderalAllTogether.IsLoaded()
+		Return
 	EndIf
-	; a werewolf already (saved that way, or swapped above): the second phase is under way, he isn't essential any more
-	If Self.GetRace() == GetWerewolfRace() && !Self.IsDead() && Self.GetActorBase().IsEssential()
-		bTransformed = True
-		bRaceSwapped = True
-		Self.GetActorBase().SetEssential(False)
+	; He turned or died on a party member's game while this one didn't have him loaded. A race to swap first: then
+	; OnRaceSwitchComplete passes on the death, so he doesn't die before he's a werewolf.
+	Bool bWasWerewolf = Self.GetRace() == GetWerewolfRace() ; before the swap: GetRace can report the new race before it's done
+	EnderalAllTogether.ApplySharedRace(Self, False)
+	If bWasWerewolf
+		EnderalAllTogether.ApplySharedDeath(Self, False)
 	EndIf
 EndEvent
 
 Event OnEnterBleedout()
-	; Enderal AllTogether: his werewolf form came from a party member's game before he went down here, so the second
-	; phase already ran there. Going down in it means he's beaten: no second refill of his health.
-	If !bTransformed && Self.GetRace() == GetWerewolfRace()
-		bTransformed = True
-		bRaceSwapped = True
-		Self.KillEssential()
+	If bTransformed
 		Return
 	EndIf
-	If !bTransformed
-		bTransformed = True
-		Utility.Wait(2)
-		Self.KnockAreaEffect(1, 5000)
-		Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01, 1, False, False)
-		AbWerewolf.Cast(Self, Self)
-		Transform()
-		Self.StopCombat()
-		Utility.Wait(2.25)
-		(Game.GetFormFromFile(0x000EBECD, "Skyrim.esm") as EffectShader).Play(Self, 0.5) ; WerewolfTrans02FXS, the spell's shader
-		Utility.Wait(0.75)
-		_00E_FS_Theriantrophist_TransformIMOD.Apply(1.0)
-		Self.PlaceAtMe(_00E_FS_Theriantrophist_TransEXP, 1, False, False)
-		Self.PlaceAtMe(_00E_MAGEldritchShockExplosionTeleport, 1, False, False)
-		Self.RestoreActorValue("Health", Self.GetBaseActorValue("Health"))
-		Self.ModActorValue("Health", Self.GetBaseActorValue("Health") / 2)
-		Self.GetActorBase().SetEssential(False)
-		; the spell's script swapped the race 10 seconds in at the latest, if the idle never sent its SetRace event
-		Utility.Wait(7.0)
-		SwapRace()
+	bTransformed = True
+	; His werewolf form came from a party member's game just before he went down here: the second phase started there,
+	; so it starts here as well instead of running again.
+	If Self.GetRace() == GetWerewolfRace()
+		bRaceSwapped = True
+		StartPhaseTwoFromParty()
+		Return
 	EndIf
+	Utility.Wait(2)
+	Self.KnockAreaEffect(1, 5000)
+	Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01, 1, False, False)
+	AbWerewolf.Cast(Self, Self)
+	Transform()
+	Self.StopCombat()
+	Utility.Wait(2.25)
+	(Game.GetFormFromFile(0x000EBECD, "Skyrim.esm") as EffectShader).Play(Self, 0.5) ; WerewolfTrans02FXS, the spell's shader
+	Utility.Wait(0.75)
+	_00E_FS_Theriantrophist_TransformIMOD.Apply(1.0)
+	Self.PlaceAtMe(_00E_FS_Theriantrophist_TransEXP, 1, False, False)
+	Self.PlaceAtMe(_00E_MAGEldritchShockExplosionTeleport, 1, False, False)
+	Self.RestoreActorValue("Health", Self.GetBaseActorValue("Health"))
+	Self.ModActorValue("Health", Self.GetBaseActorValue("Health") / 2)
+	bHealed = True
+	; Killable only as a werewolf: if the idle never sent its SetRace event, OnRaceSwitchComplete does this once the
+	; fallback below swaps him, so he can't die as a human while he's a werewolf on the other games.
+	If bRaceSwapped
+		Self.GetActorBase().SetEssential(False)
+	EndIf
+	; the spell's script swapped the race 10 seconds in at the latest
+	Utility.Wait(7.0)
+	SwapRace()
 EndEvent
 
-; Enderal AllTogether: this used to be WerewolfChange_Arveldhiin.Cast(Self, Self). That spell also carries a werewolf
-; type effect, which makes Skyrim Together sync his animations as a werewolf's the moment it lands, seconds before
-; SetRace actually changes his body: his animation broke on every game. The spell's script did only this, so it runs
-; here instead, and the new race is shared so the party's games swap their copy at the same moment.
 Function Transform()
 	If Self.GetRace() == GetWerewolfRace()
 		Return
 	EndIf
-	Self.EquipItem(Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor, False, True) ; ArmorFXWerewolfTransitionSkin
+	Self.EquipItem(GetTransitionSkin(), False, True)
 	Self.RegisterForAnimationEvent(Self, "SetRace")
 	Self.PlayIdle(Game.GetFormFromFile(0x0002A59D, "Skyrim.esm") as Idle) ; IdleWerewolfTransformation
 EndFunction
@@ -103,34 +123,49 @@ Function SwapRace()
 	EndIf
 EndFunction
 
-; Enderal AllTogether: runs however he became a werewolf: here, or on a party member's game (ApplySharedRace), which can
-; land in the middle of the transform idle here, and after which its SetRace event may never come.
+; However he became a werewolf: here, or on a party member's game (ApplySharedRace), which can land in the middle of
+; the transform idle here, and after which its SetRace event may never come.
 Event OnRaceSwitchComplete()
 	If Self.GetRace() != GetWerewolfRace()
 		Return
 	EndIf
 	bRaceSwapped = True
 	EndTransform()
-	If !bTransformed ; the second phase didn't run on this game: he isn't essential in it any more either
+	If DiedForParty()
+		EnderalAllTogether.ApplySharedDeath(Self, False)
+	ElseIf !bTransformed
 		bTransformed = True
+		StartPhaseTwoFromParty()
+	ElseIf bHealed
 		Self.GetActorBase().SetEssential(False)
 	EndIf
 EndEvent
 
+; The second phase began on a party member's game before it did here: give him what it gives him (the game that runs his
+; AI sends his health anyway), so he isn't left with his first phase health and no longer essential.
+Function StartPhaseTwoFromParty()
+	If Self.IsDead() || DiedForParty()
+		Return
+	EndIf
+	AbWerewolf.Cast(Self, Self)
+	Self.RestoreActorValue("Health", Self.GetBaseActorValue("Health"))
+	Self.ModActorValue("Health", Self.GetBaseActorValue("Health") / 2)
+	bHealed = True
+	Self.GetActorBase().SetEssential(False)
+EndFunction
+
 Function EndTransform()
 	Self.UnregisterForAnimationEvent(Self, "SetRace")
-	Armor kSkin = Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor
+	Armor kSkin = GetTransitionSkin()
 	If kSkin && Self.GetItemCount(kSkin) > 0
 		Self.RemoveItem(kSkin, 1, True, None)
 	EndIf
 EndFunction
 
 Event OnDeath(Actor akKiller)
-	; Enderal AllTogether: Skyrim Together only passes on a death from the game that runs his AI. Each game raises his
-	; health for the second phase on its own, so a partner's copy could reach 0 first: it died there while he kept
-	; fighting on the other game, a corpse running around. A death in the werewolf phase now kills him on every game.
-	; (Not in the first phase: there he only goes into bleedout, and a copy that died early must not skip the second.)
-	If EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace()
+	; Only in the werewolf phase: in the first he only goes into bleedout, and a copy that died early there must not
+	; skip the second. Not again when the death came from the party.
+	If EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace() && !DiedForParty()
 		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
 	EndIf
 	If !NQ29.IsRunning()

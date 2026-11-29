@@ -161,9 +161,9 @@ Function OnShared(String asKey, Int aiValue) global
 			kStone.DestroyedByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
-		ApplySharedRace(Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as Actor)
+		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
-		ApplySharedDeath(Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as Actor)
+		ApplySharedDeath(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
 		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
@@ -183,10 +183,10 @@ EndFunction
 ; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. Also called from the NPC's
 ; OnLoad, for a game that didn't have it loaded when the value arrived.
 Function ApplySharedRace(Actor akActor) global
-	If !akActor || akActor.IsDead()
+	If !akActor || akActor.IsDead() || !akActor.Is3DLoaded() ; not loaded here: its OnLoad does it once it is
 		Return
 	EndIf
-	Race kRace = Game.GetForm(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
+	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
 	If kRace && akActor.GetRace() != kRace
 		akActor.SetRace(kRace)
 	EndIf

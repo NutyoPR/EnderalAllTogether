@@ -27,9 +27,23 @@ Event OnLoad()
 		EnderalAllTogether.ApplySharedRace(Self)
 		EnderalAllTogether.ApplySharedDeath(Self)
 	EndIf
+	; a werewolf already (saved that way, or swapped above): the second phase is under way, he isn't essential any more
+	If Self.GetRace() == GetWerewolfRace() && !Self.IsDead() && Self.GetActorBase().IsEssential()
+		bTransformed = True
+		bRaceSwapped = True
+		Self.GetActorBase().SetEssential(False)
+	EndIf
 EndEvent
 
 Event OnEnterBleedout()
+	; Enderal AllTogether: his werewolf form came from a party member's game before he went down here, so the second
+	; phase already ran there. Going down in it means he's beaten: no second refill of his health.
+	If !bTransformed && Self.GetRace() == GetWerewolfRace()
+		bTransformed = True
+		bRaceSwapped = True
+		Self.KillEssential()
+		Return
+	EndIf
 	If !bTransformed
 		bTransformed = True
 		Utility.Wait(2)
@@ -77,16 +91,36 @@ Function SwapRace()
 		Return
 	EndIf
 	bRaceSwapped = True
-	Self.UnregisterForAnimationEvent(Self, "SetRace")
+	EndTransform()
 	Race kWerewolf = GetWerewolfRace()
-	If Self.GetRace() != kWerewolf
-		Self.SetRace(kWerewolf)
+	If !kWerewolf || Self.IsDead() || Self.GetRace() == kWerewolf
+		Return
 	EndIf
+	Self.SetRace(kWerewolf)
+	; only the game that swapped him shares it, not the ones it reached
 	If EnderalAllTogether.IsLoaded()
 		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), kWerewolf.GetFormID())
 	EndIf
+EndFunction
+
+; Enderal AllTogether: runs however he became a werewolf: here, or on a party member's game (ApplySharedRace), which can
+; land in the middle of the transform idle here, and after which its SetRace event may never come.
+Event OnRaceSwitchComplete()
+	If Self.GetRace() != GetWerewolfRace()
+		Return
+	EndIf
+	bRaceSwapped = True
+	EndTransform()
+	If !bTransformed ; the second phase didn't run on this game: he isn't essential in it any more either
+		bTransformed = True
+		Self.GetActorBase().SetEssential(False)
+	EndIf
+EndEvent
+
+Function EndTransform()
+	Self.UnregisterForAnimationEvent(Self, "SetRace")
 	Armor kSkin = Game.GetFormFromFile(0x000F6002, "Skyrim.esm") as Armor
-	If Self.GetItemCount(kSkin) > 0
+	If kSkin && Self.GetItemCount(kSkin) > 0
 		Self.RemoveItem(kSkin, 1, True, None)
 	EndIf
 EndFunction

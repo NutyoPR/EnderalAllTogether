@@ -82,4 +82,3 @@ Expect today: ping roughly 100–250 ms (up to one 100 ms tick on each side plus
 - Speed-up = run 1 ms / run N ms per test. Frames per call = ms per call / frame time.
 
 Skyrim has no console command for calling a script function (`cgf` is Fallout 4 only): use the keys.
-bind `EATBench.Run` to a key through the plugin instead.

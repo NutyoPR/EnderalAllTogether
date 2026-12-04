@@ -176,6 +176,13 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
+		_00E_NQ03_SkullSphereSC kSphere = Game.GetForm(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		If kSphere
+			kSphere.TakenByParty()
+		Else ; not in memory here: the reward anyway, its OnLoad removes the sphere later
+			_00E_NQ03_SkullSphereSC.RewardFromParty()
+		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
 		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)

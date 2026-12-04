@@ -1,6 +1,7 @@
 #include "Net.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <deque>
 #include <mutex>
@@ -42,6 +43,10 @@ namespace EAT::Net
         std::deque<Outgoing>          g_urgent;
         std::deque<Outgoing>          g_bulk;
         std::vector<Outgoing>         g_inbox;  // under g_lock; Outgoing::to holds the sender here
+
+        // IsReference() as last computed on the main thread or in a party callback: script threads read this instead of
+        // asking Skyrim Together themselves.
+        std::atomic<bool> g_referenceSnapshot{ true };
 
         double                                g_tokens = kMaxTokens;  // game thread
         std::chrono::steady_clock::time_point g_tokensAt{};
@@ -89,6 +94,7 @@ namespace EAT::Net
                 else
                     g_peers.erase(a_player);
             }
+            RefreshReference();
             if (g_onPeer)
                 g_onPeer(a_player, a_joined);
         }
@@ -244,5 +250,18 @@ namespace EAT::Net
             return leader == self;
         std::scoped_lock l(g_lock);  // the peer list can change on Skyrim Together's thread: check it under the lock
         return g_peers.empty() || *g_peers.begin() > self;
+    }
+}
+
+namespace EAT::Net
+{
+    void RefreshReference()
+    {
+        g_referenceSnapshot = IsReference();
+    }
+
+    bool IsReferenceSnapshot()
+    {
+        return g_referenceSnapshot;
     }
 }

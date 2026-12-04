@@ -46,6 +46,11 @@ namespace EAT::Net
     // True when playing alone.
     bool IsReference();
 
+    // IsReference() for script threads: a snapshot refreshed on the main thread every frame (RefreshReference) and when
+    // the party changes, so scripts never call into Skyrim Together from their own thread.
+    void RefreshReference();
+    bool IsReferenceSnapshot();
+
     // The leader's player ID, 0 when unknown (no party, or an executable without the export).
     std::uint32_t LeaderId();
 

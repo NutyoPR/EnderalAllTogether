@@ -25,6 +25,7 @@
 #include "Party.h"
 #include "SharedValues.h"
 #include "Voice.h"
+#include "Work.h"
 
 namespace
 {
@@ -184,9 +185,11 @@ namespace
     // Main thread, every frame, menus included (a gameplay-only hook would stop while a menu is open).
     void Frame()
     {
-        EAT::Net::DrainInbox();  // always: received messages, in order
+        EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
+        EAT::Net::DrainInbox();        // always: received messages, in order
         if (!InWorld())
             return;
+        EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame
         const auto now = steady_clock::now();
         if (now - g_lastNetTick < kNetPeriod)
             return;
@@ -241,6 +244,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             g_pending.clear();
+            EAT::Work::Clear();
             EAT::GlobalSync::OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:

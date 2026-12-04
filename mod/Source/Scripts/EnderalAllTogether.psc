@@ -42,6 +42,12 @@ Bool Function IsOtherPlayer(Actor akActor) global native
 ; Eldritch Blood turned akVictim against akTarget (None: against whoever it fights) on this game: the others do too.
 Function ShareFrenzy(Actor akVictim, Actor akTarget, Float afDamageMult, Int aiSeconds) global native
 
+; A vision without time stop starts (ApplyVisionStart) or ends (ApplyVisionEnd): every change to the involved actors
+; (enabled, half transparent / opaque again) and to the frozen ones (AI off / on) happens in one frame on the main thread.
+; Latent: returns once it happened, with the involved actors that exist (for their visual effect).
+Actor[] Function ApplyVisionStart(FormList akRefs, FormList akFreeze) global native
+Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global native
+
 ; A companion reacted to the player in dialogue: the party's games show the same "<name> approves/dislikes".
 Function ShareSympathy(Actor akActor, Int aiChange) global native
 

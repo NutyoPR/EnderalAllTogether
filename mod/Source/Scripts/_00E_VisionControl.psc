@@ -123,31 +123,41 @@ Function VisionEffectNoTimestop(Formlist RefsInvolved, Formlist ActorsToFreeze =
 		_00E_VisionShaderParticles.Apply(0.5)
 	EndIf
 	
-	if RefsInvolved != None
-		Int iIndex = 0
-		int nItems = RefsInvolved.GetSize()
-		While iIndex < nItems
-			Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
-			if VisionREF
-				if VisionREF.IsDisabled()
-					VisionREF.EnableNoWait()
-				EndIf
-				VisionRef.SetAlpha(0.5)
-				MS04MemoryFXBody01VFX.Play(VisionREF)
-			endif
-			iIndex += 1
+	If EnderalAllTogether.IsLoaded()
+		; Enderal AllTogether: all actors change in one frame (no actor-by-actor pop-in), then their effect plays.
+		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionStart(RefsInvolved, ActorsToFreeze)
+		Int iVision = 0
+		While kVisionRefs && iVision < kVisionRefs.Length
+			MS04MemoryFXBody01VFX.Play(kVisionRefs[iVision])
+			iVision += 1
 		EndWhile
-	endif
+	Else
+		if RefsInvolved != None
+			Int iIndex = 0
+			int nItems = RefsInvolved.GetSize()
+			While iIndex < nItems
+				Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
+				if VisionREF
+					if VisionREF.IsDisabled()
+						VisionREF.EnableNoWait()
+					EndIf
+					VisionRef.SetAlpha(0.5)
+					MS04MemoryFXBody01VFX.Play(VisionREF)
+				endif
+				iIndex += 1
+			EndWhile
+		endif
 
-	if ActorsToFreeze != None
-		int iIndex02 = ActorsToFreeze.GetSize()
+		if ActorsToFreeze != None
+			int iIndex02 = ActorsToFreeze.GetSize()
 
-		while iIndex02 > 0
-			iIndex02 -= 1
-			Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
-			FreezeREF.EnableAI(False)
-		EndWhile
-	endif
+			while iIndex02 > 0
+				iIndex02 -= 1
+				Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
+				FreezeREF.EnableAI(False)
+			EndWhile
+		endif
+	EndIf
 	
 	_00E_MQ16_VisionIMOD.Remove()
 	_00E_VisionImod.ApplyCrossFade(1)
@@ -172,28 +182,38 @@ Function VisionEffectNoTimestopStop(Formlist RefsInvolved, Formlist ActorsToFree
 		_00E_VisionShaderParticles.Remove(0.5)
 	EndIf
 	
-	if RefsInvolved != None
-		int nItems = RefsInvolved.GetSize()
-		Int iIndex = 0
-		While iIndex < nItems
-			Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
-			if VisionREF
-				MS04MemoryFXBody01VFX.Stop(VisionREF)
-				VisionRef.SetAlpha(1)
-			endif
-			iIndex += 1
+	If EnderalAllTogether.IsLoaded()
+		; Enderal AllTogether: all actors change back in one frame.
+		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionEnd(RefsInvolved, ActorsToFreeze)
+		Int iVision = 0
+		While kVisionRefs && iVision < kVisionRefs.Length
+			MS04MemoryFXBody01VFX.Stop(kVisionRefs[iVision])
+			iVision += 1
 		EndWhile
-	endif
+	Else
+		if RefsInvolved != None
+			int nItems = RefsInvolved.GetSize()
+			Int iIndex = 0
+			While iIndex < nItems
+				Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
+				if VisionREF
+					MS04MemoryFXBody01VFX.Stop(VisionREF)
+					VisionRef.SetAlpha(1)
+				endif
+				iIndex += 1
+			EndWhile
+		endif
 
-	if ActorsToFreeze != None
-		int iIndex02 = ActorsToFreeze.GetSize()
+		if ActorsToFreeze != None
+			int iIndex02 = ActorsToFreeze.GetSize()
 
-	    while iIndex02 > 0
-	        iIndex02 -= 1
-	        Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
-	        FreezeREF.EnableAI(True)
-	    EndWhile
-	endif
+		    while iIndex02 > 0
+		        iIndex02 -= 1
+		        Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
+		        FreezeREF.EnableAI(True)
+		    EndWhile
+		endif
+	EndIf
 	
 	AudioCategoryFST.UnMute()
 	PlayerREF.SetGhost(False)

@@ -12,6 +12,7 @@
 
 #include "GlobalSync.h"
 #include "Net.h"
+#include "Work.h"
 
 namespace EAT::Party
 {
@@ -115,10 +116,63 @@ namespace EAT::Party
             return Net::IsConnected();
         }
 
-        // The party leader's game (it runs the NPCs), or the only game when playing alone.
+        // The party leader's game (it runs the NPCs), or the only game when playing alone. A snapshot taken on the main
+        // thread: safe and immediate from any script thread.
         bool IsDesignatedPlayer(RE::StaticFunctionTag*)
         {
-            return Net::IsReference();
+            return Net::IsReferenceSnapshot();
+        }
+
+        // Form IDs only: the list is read on the script thread, the forms are looked up again on the main thread.
+        std::vector<RE::FormID> IdsOf(RE::BGSListForm* a_list)
+        {
+            std::vector<RE::FormID> ids;
+            if (!a_list)
+                return ids;
+            for (const auto form : a_list->forms)
+                if (form)
+                    ids.push_back(form->GetFormID());
+            if (a_list->scriptAddedTempForms)
+                for (const auto id : *a_list->scriptAddedTempForms)
+                    ids.push_back(id);
+            return ids;
+        }
+
+        // A vision without time stop (_00E_VisionControl): everything that changes the involved and frozen actors, in one
+        // frame on the main thread, instead of one frame per call. Latent: the script goes on once it happened, with the
+        // involved actors (for their visual effect, which stays in Papyrus).
+        RE::BSScript::LatentStatus ApplyVision(RE::VMStackID a_stack, RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze, bool a_start)
+        {
+            Work::Push([a_stack, a_start, refs = IdsOf(a_refs), freeze = IdsOf(a_freeze)] {
+                std::vector<RE::Actor*> actors;
+                for (const auto id : refs) {
+                    const auto actor = RE::TESForm::LookupByID<RE::Actor>(id);
+                    if (!actor)
+                        continue;
+                    if (a_start && actor->IsDisabled())
+                        actor->Enable(false);
+                    actor->SetAlpha(a_start ? 0.5f : 1.0f);
+                    actors.push_back(actor);
+                }
+                for (const auto id : freeze)
+                    if (const auto actor = RE::TESForm::LookupByID<RE::Actor>(id))
+                        actor->EnableAI(!a_start);
+                if (const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton())
+                    vm->ReturnLatentResult(a_stack, actors);
+            });
+            return RE::BSScript::LatentStatus::kStarted;
+        }
+
+        RE::BSScript::LatentStatus ApplyVisionStart(RE::BSScript::Internal::VirtualMachine*, RE::VMStackID a_stack, RE::StaticFunctionTag*,
+            RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze)
+        {
+            return ApplyVision(a_stack, a_refs, a_freeze, true);
+        }
+
+        RE::BSScript::LatentStatus ApplyVisionEnd(RE::BSScript::Internal::VirtualMachine*, RE::VMStackID a_stack, RE::StaticFunctionTag*,
+            RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze)
+        {
+            return ApplyVision(a_stack, a_refs, a_freeze, false);
         }
 
         void ShareRelease(RE::StaticFunctionTag*)
@@ -356,8 +410,10 @@ namespace EAT::Party
         a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
-        // Asks Skyrim Together for party and leader state: stays on the main thread.
-        a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer);
+        a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
+        // Queue their work for the main thread (Work) and resume the script once it ran.
+        a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionStart", kScript, ApplyVisionStart, kFast);
+        a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionEnd", kScript, ApplyVisionEnd, kFast);
         return true;
     }
 

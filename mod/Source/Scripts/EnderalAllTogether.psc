@@ -174,6 +174,12 @@ EndFunction
 ; A shared value arrived from the party. Scripts that can't listen for mod events, such as
 ; quest scripts, get their updates here.
 Function OnShared(String asKey, Int aiValue) global
+	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (debug builds): the partner asks this game to answer its tests
+		If asKey == "bench:listen" && aiValue == 1
+			EATBench.Listen()
+		EndIf
+		Return
+	EndIf
 	If StringUtil.Find(asKey, "tg:") == 0 ; a party member's tavern game (_SAG_PlayCards_MainScript)
 		_SAG_PlayCards_MainScript kWatch = Game.GetFormFromFile(0x001462FF, "Skyrim.esm") as _SAG_PlayCards_MainScript
 		If kWatch

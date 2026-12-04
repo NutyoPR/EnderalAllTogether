@@ -23,7 +23,7 @@ namespace EAT::GlobalSync
     bool IsAligned();
     void SetAligned(bool a_aligned);
 
-    // Sends any value that changed on this machine since the last check.
+    // Sends any value that changed on this machine since the last check. Only once aligned (see IsAligned).
     void Poll();
 
     // Applies a message from another player ("A", "S", "M" or "N"). While this game isn't aligned, main.cpp holds single

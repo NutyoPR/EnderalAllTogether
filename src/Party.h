@@ -21,6 +21,9 @@ namespace EAT::Party
     // Main menu, or a save about to load: forget partners' slowdowns, pending resets, travel and frenzies.
     void OnGameUnloaded();
 
+    // Main thread: a party member left (or disconnected): their Eye of the Storm no longer slows this game.
+    void OnPeerLeft(std::uint32_t a_player);
+
     // Main thread, up to 60 times per second: partners' frenzies waiting for their victim to load here, pending
     // animation resets of other players, slowdowns whose end never came.
     void Tick();

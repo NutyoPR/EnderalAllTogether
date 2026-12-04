@@ -140,38 +140,27 @@ endFunction
 
 Function ReturnAndRefund()
 
+	; Enderal AllTogether: the refund goes by this house's furniture, not by _00E_FurniturePurchased, which both Ark houses
+	; share (buying in one house changed what returning furniture in the other paid back).
+	Int iLevel = CurrentFurnitureLevel()
 	DisableFurniture()
 	ShareFurniture(0)
 	iEATPaidLevel = 0
-	
-	If PlayerREF.GetParentCell() == CapitalCityPlayerhouse
-
-		If _00E_FurniturePurchased.GetValue() == 1
-			PlayerREF.AddItem(Gold001, 150)
-			_00E_FurniturePurchased.SetValue(0)
-		ElseIf _00E_FurniturePurchased.GetValue() == 2
-			PlayerREF.AddItem(Gold001, 250)
-			_00E_FurniturePurchased.SetValue(0)
-		ElseIf _00E_FurniturePurchased.GetValue() == 3
-			PlayerREF.AddItem(Gold001, 350)
-			_00E_FurniturePurchased.SetValue(0)
-		EndIf
-		
-	ElseIf PlayerREF.GetParentCell() == CapitalCityPlayerhouseUpper
-		
-		If _00E_FurniturePurchased.GetValue() == 1
-			PlayerREF.AddItem(Gold001, 625)
-			_00E_FurniturePurchased.SetValue(0)
-		ElseIf _00E_FurniturePurchased.GetValue() == 2
-			PlayerREF.AddItem(Gold001, 750)
-			_00E_FurniturePurchased.SetValue(0)
-		ElseIf _00E_FurniturePurchased.GetValue() == 3
-			PlayerREF.AddItem(Gold001, 875)
-			_00E_FurniturePurchased.SetValue(0)		
-		EndIf
-	
+	If iLevel < 1
+		Return
 	EndIf
-	
+
+	Int iGold = 0
+	If PlayerREF.GetParentCell() == CapitalCityPlayerhouse
+		iGold = 50 + 100 * iLevel ; 150 / 250 / 350
+	ElseIf PlayerREF.GetParentCell() == CapitalCityPlayerhouseUpper
+		iGold = 500 + 125 * iLevel ; 625 / 750 / 875
+	EndIf
+	If iGold > 0
+		PlayerREF.AddItem(Gold001, iGold)
+		_00E_FurniturePurchased.SetValue(0)
+	EndIf
+
 EndFunction
 
 

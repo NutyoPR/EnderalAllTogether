@@ -44,7 +44,9 @@ Function EATTeddyTaken(Bool abWhine)
 		MQ11cTeddyContainer.RemoveAllItems() ; to nobody
 	EndIf
 	Actor kDog = GetActorReference()
-	If kDog && kDog.GetLeveledActorBase().GetOutfit() != _00E_MQ11c_RyneusDogOutfit
+	If kDog
+		; Always: Skyrim Together syncs what the dog wears, not its outfit record, so the old items can be back on it while
+		; the record already says the new outfit.
 		kDog.SetOutfit(_00E_MQ11c_RyneusDogOutfit)
 		If abWhine
 			_00E_NPCDogIdleWhineM.Play(kDog)

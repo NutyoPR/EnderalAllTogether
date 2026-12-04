@@ -33,8 +33,9 @@ namespace EAT::Party
 
         // A partner's travel brings this player along behind a fade (ArriveAt). Two at once (both players travelling, or a
         // retried message) would overlap the fades: one at a time.
-        std::int64_t           g_arriveUntil = 0;  // main thread
-        constexpr std::int64_t kArriveMs = 5000;
+        // ArriveAt can wait up to 30 s for a menu or a ride to end: the guard covers that and ArriveDone lifts it early.
+        std::atomic<std::int64_t> g_arriveUntil{ 0 };
+        constexpr std::int64_t    kArriveMs = 40000;
 
         // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
         // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
@@ -149,6 +150,12 @@ namespace EAT::Party
         bool IsSlowedByParty(RE::StaticFunctionTag*)
         {
             return g_slowedByParty;
+        }
+
+        // ArriveAt (EnderalAllTogether.psc) is over, however it ended: the next trip may bring this player along again.
+        void ArriveDone(RE::StaticFunctionTag*)
+        {
+            g_arriveUntil = 0;
         }
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
@@ -273,6 +280,7 @@ namespace EAT::Party
         a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
+        a_vm->RegisterFunction("ArriveDone", kScript, ArriveDone, kFast);
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
         return true;
     }
@@ -283,6 +291,15 @@ namespace EAT::Party
         ClearMusic();
         Surrender();
         ResetOtherPlayers();  // a partner stuck in an animation on this game (Myrad flight)
+    }
+
+    void OnPeerLeft(std::uint32_t a_player)
+    {
+        if (g_slowTimeBy.erase(a_player) && g_slowTimeBy.empty()) {
+            g_slowedByParty = false;
+            SKSE::log::info("{} left with their Eye of the Storm running: ending it here", a_player);
+            SlowTimeHere(false);
+        }
     }
 
     void OnGameUnloaded()
@@ -326,7 +343,9 @@ namespace EAT::Party
             const auto   text = std::string_view(a_message).substr(4);
             if (std::from_chars(text.data(), text.data() + text.size(), ms).ec != std::errc{})
                 return;
-            g_slowTimeBy[a_sender] = NowMs() + (std::clamp)(ms, std::int64_t{ 0 }, kMaxSlowTimeMs) + kSlowTimeGraceMs;
+            // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
+            // several times ms. The caster leaving the party ends it too (OnPeerLeft).
+            g_slowTimeBy[a_sender] = NowMs() + (std::min)((std::clamp)(ms, std::int64_t{ 0 }, kMaxSlowTimeMs) * 4 + kSlowTimeGraceMs, kMaxSlowTimeMs);
             g_slowedByParty = true;
             SKSE::log::info("{}'s Eye of the Storm: slowing time here for {} ms", a_sender, ms);
             SlowTimeHere(true);

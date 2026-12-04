@@ -34,8 +34,11 @@ EndFunction
 ; A second press while a run is going is ignored (a run older than 20 minutes counts as finished: a crash or quit).
 Function Run(Int aiReps = 2000) global
 	Debug.OpenUserLog("EATBench")
+	; bench:busy is never saved (the plugin keeps bench:* values out of saves), but a partner's save can be far ahead or
+	; behind in play time: only a run started in this session, less than 20 minutes ago, counts.
 	Int iBusy = EnderalAllTogether.GetSharedValue("bench:busy", 0)
-	If iBusy > 0 && Minutes() - iBusy < 20
+	Int iNow = Minutes()
+	If iBusy > 0 && iNow >= iBusy && iNow - iBusy < 20
 		Debug.Notification("EATBench is already running: wait for its message box")
 		Return
 	EndIf

@@ -186,7 +186,9 @@ namespace EAT::GlobalSync
 
     void Poll()
     {
-        if (!g_inGame)
+        // Not while waiting for the party's state: a value a load-time script changed would be stamped now and sent as
+        // newer than the party's. Once aligned, whatever the state left different here is sent as a change.
+        if (!g_inGame || !g_aligned)
             return;
         for (auto& t : g_tracked) {
             const float value = t.global->value;

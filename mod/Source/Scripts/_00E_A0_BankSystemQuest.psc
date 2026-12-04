@@ -49,7 +49,7 @@ function Transfer(string TransferRate, string TransferAction)
 
 	bTransferInAction = True
 		EATRestoreBalance()
-		Deposited = REFdepositBox.getItemCount(Gold) as int
+		Deposited = iEATBalance ; Enderal AllTogether: your own balance, not whatever the shared box holds right now
 		GLBcurrent.setValue(Deposited)
 
 ;	Zinsformel **********************************************************************************************
@@ -76,7 +76,7 @@ function Transfer(string TransferRate, string TransferAction)
 			ZinsPercent = 2.8
 		endif
 					
-		Zins = REFdepositBox.getItemCount(Gold) /100.0 *ZinsPercent
+		Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
 		if Zins > 250
 			Zins = 250
 		endif
@@ -242,7 +242,7 @@ Function ShowRootMenu()
 		ZinsPercent = 2.8
 	endif
 		
-	Zins = REFdepositBox.getItemCount(Gold) /100.0 *ZinsPercent
+	Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
 	
 	
 	if Zins > 250
@@ -270,10 +270,10 @@ Event OnUpdateGameTime()
 	EATRestoreBalance()
 	Transfer("null", "RecalculateZins")
 	
-	if REFdepositBox.GetItemCount(Gold) != 0
+	if iEATBalance != 0 ; Enderal AllTogether: your own balance
 		RegisterForSingleUpdateGameTime(24)
 		
-		If !bDoneAchievement && REFdepositBox.GetItemCount(Gold) >= 100000
+		If !bDoneAchievement && iEATBalance >= 100000
 			Steam.UnlockAchievement("END_BANKACCOUNT_01")
 			bDoneAchievement = true
 		EndIf

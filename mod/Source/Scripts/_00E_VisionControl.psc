@@ -346,30 +346,38 @@ Function EATHealFX(int aiSlot, bool abPlay)
 	If !kTarget
 		return
 	EndIf
+	If !abPlay
+		kEATHealTargets[aiSlot] = None ; before the calls below, which let other beam hits run in between
+	EndIf
 	EffectShader kGlow = Game.GetFormFromFile(0x00012FD9, "Skyrim.esm") as EffectShader ; Restoration's heal glow
 	VisualEffect kSwirl = Game.GetFormFromFile(0x0003F1B4, "Skyrim.esm") as VisualEffect ; Restoration's heal swirl
 	If abPlay
 		kGlow.Play(kTarget, -1.0)
 		kSwirl.Play(kTarget, -1.0)
-	Else
-		kEATHealTargets[aiSlot] = None
+	ElseIf kEATHealTargets.Find(kTarget) < 0 ; a new hit meanwhile gave it a slot again: its glow stays
 		kGlow.Stop(kTarget)
 		kSwirl.Stop(kTarget)
 	EndIf
 EndFunction
 
 Function EATFeverHit(float afPerSecond)
+	; Before the first native call: another hit (the other hand) can only run in between from there on, and must see the
+	; channel already started instead of starting it a second time.
+	bool bFirst = !bEATFeverActive
+	If bFirst
+		bEATFeverActive = true
+		fEATFeverTotal = 0.0
+	EndIf
 	float fNow = Utility.GetCurrentRealTime()
 	float fAmount = afPerSecond * 0.15 ; the first hit counts as one beam relaunch (0.15 s, make_esp.py BEAM_RELAUNCH)
-	If bEATFeverActive
+	If !bFirst
 		float fElapsed = fNow - fEATFeverLastHit
 		If fElapsed > EAT_FEVER_STEP
 			fElapsed = EAT_FEVER_STEP
+		ElseIf fElapsed < 0.0
+			fElapsed = 0.0
 		EndIf
 		fAmount = afPerSecond * fElapsed
-	Else
-		bEATFeverActive = true
-		fEATFeverTotal = 0.0
 	EndIf
 	fEATFeverLastHit = fNow ; before anything that can pause this function, so OnUpdate never sees a stale hit
 	EATKeepUpdating()

@@ -243,7 +243,10 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::Voice::Install();
             if (EAT::Net::Connect(
                     [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
-                    [](std::uint32_t, bool) {}))  // joining is noticed in Tick (HasPeers), which asks for the state
+                    [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
+                        if (!a_joined)
+                            AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });
+                    }))
                 std::thread(Worker).detach();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:

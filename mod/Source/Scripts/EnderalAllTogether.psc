@@ -41,6 +41,9 @@ Function ShareMountReset() global native
 ; Eye of the Storm started (abStart, for afSeconds) or ended on this player's game: it slows every game at once.
 Function ShareSlowTime(Bool abStart, Float afSeconds) global native
 
+; ArriveAt is over (called by it): the plugin lets the next trip bring this player along.
+Function ArriveDone() global native
+
 ; True while a party member's Eye of the Storm slows this game (your own talent's end leaves the slowdown on then).
 Bool Function IsSlowedByParty() global native
 
@@ -370,20 +373,25 @@ EndFunction
 
 ; Brings the player to where a party member just travelled, behind a short fade.
 Function ArriveAt(ObjectReference akDestination) global
+	ArriveHere(akDestination)
+	ArriveDone() ; however it ended: the plugin may bring this player along on the next trip again
+EndFunction
+
+Function ArriveHere(ObjectReference akDestination) global
 	; Not while you're in a scene, meditating (menus off, movement on) or otherwise without control: being pulled out
 	; would break it.
 	If !akDestination || !Game.IsMovementControlsEnabled() || !Game.IsMenuControlsEnabled()
 		Return
 	EndIf
 	; Menus don't disable controls: wait (up to half a minute) until you've closed the inventory, a book, a workbench or a
-	; conversation, instead of pulling you out of it. Still in one then: you stay.
+	; conversation, or got off your horse, instead of pulling you out of it. Still in one then: you stay.
 	Actor kPlayer = Game.GetPlayer()
 	Int iWaited = 0
-	While (Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0) && iWaited < 60
+	While (Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || kPlayer.IsOnMount()) && iWaited < 60
 		Utility.WaitMenuMode(0.5)
 		iWaited += 1
 	EndWhile
-	If Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || !Game.IsMovementControlsEnabled()
+	If Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || kPlayer.IsOnMount() || !Game.IsMovementControlsEnabled()
 		Return
 	EndIf
 	_00E_FadeToBlackControl kFade = _00E_PlayerFunctions.GetFadeToBlackControl()

@@ -43,6 +43,12 @@ namespace EAT::SharedValues
             return a_key.starts_with("count:");
         }
 
+        // Debug values (EATBench, "bench:..."): shared live, never saved, never in snapshots or check-ups.
+        bool IsTransient(std::string_view a_key)
+        {
+            return a_key.starts_with("bench:");
+        }
+
         bool ValidKey(const std::string& a_key)
         {
             return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string::npos;
@@ -152,9 +158,11 @@ namespace EAT::SharedValues
             std::scoped_lock l(g_lock);
             if (!a_intfc->OpenRecord(kRecordValues, kRecordVersion))
                 return;
-            const auto count = static_cast<std::uint32_t>(g_values.size());
+            const auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return !IsTransient(a_entry.first); }));
             a_intfc->WriteRecordData(count);
             for (const auto& [key, value] : g_values) {
+                if (IsTransient(key))
+                    continue;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
                 const auto it = g_stamps.find(key);
@@ -373,6 +381,8 @@ namespace EAT::SharedValues
         std::scoped_lock l(g_lock);
         std::string chunk = "KN|";
         for (const auto& [key, value] : g_values) {
+            if (IsTransient(key))
+                continue;
             const auto it = g_stamps.find(key);
             auto item = std::format("{}={}@{};", key, value, it == g_stamps.end() ? 0 : it->second);
             if (chunk.size() + item.size() > Net::kMaxMessage) {

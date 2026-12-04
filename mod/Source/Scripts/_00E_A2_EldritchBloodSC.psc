@@ -66,10 +66,11 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 	
 	Victim.StopCombat()
 	
-	; Enderal AllTogether: on a partner's game the marked target comes with the frenzy (FrenzyFromPartner)
+	; Enderal AllTogether: on a partner's game the marked target comes with the frenzy (FrenzyFromPartner), and this
+	; player's own combat target has nothing to do with it: without a marked target the victim picks its own fight.
 	If bEATOwnCast && A2_EldritchBlood_VictimTarget.GetActorReference()
 		Victim.StartCombat(A2_EldritchBlood_VictimTarget.GetActorReference())
-	ElseIf PlayerREF.GetCombatTarget()
+	ElseIf bEATOwnCast && PlayerREF.GetCombatTarget()
 		Victim.StartCombat(PlayerREF.GetCombatTarget())
 	EndIf
 	

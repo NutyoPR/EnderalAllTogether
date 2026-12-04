@@ -49,6 +49,7 @@ Event OnActivate(ObjectReference akActionRef)
 EndEvent
 
 bool bInteracting = false
+bool bEATGone = false
 
 ; Enderal AllTogether: a partner used the sphere. Covers a game that wasn't in the cell when it happened, and a sphere the
 ; quest enables again later.
@@ -65,9 +66,12 @@ Bool Function EATTakenByParty(Bool abDelete)
 	If !EnderalAllTogether.IsLoaded() || EnderalAllTogether.GetSharedValue("skullsphere:" + Self.GetFormID(), 0) != 1
 		Return False
 	EndIf
-	Self.Disable()
-	If abDelete
-		Self.Delete()
+	If !bEATGone
+		Self.Disable()
+		If abDelete
+			bEATGone = True ; OnLoad and OnCellAttach both get here: delete once
+			Self.Delete()
+		EndIf
 	EndIf
 	Return True
 EndFunction

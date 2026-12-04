@@ -37,7 +37,6 @@ bLoadDebugInformation=1
 - Two games plus a local server compete for CPU. Fine for ping (local server: near 0 network latency, so you see
   pure tick and queue delay). For `Run` the second game stays in the same cell, out of menus (see Runs); that costs
   some CPU, so compare runs only against runs made the same way.
-- The server needs `Gameplay:bAllowConsoleCommands = true` (the default) or `cgf` is blocked while connected.
 - Same cell for both: a quiet interior with few NPCs (the player house works). Cap both at 60 fps (MangoHud).
 
 ## Runs
@@ -45,7 +44,7 @@ Note fps (MangoHud) for every run. Same save, same cell, same spot.
 
 | # | Build | Papyrus Tweaks | Command |
 |---|---|---|---|
-| 1 | current main | off (remove the DLL) | `cgf "EATBench.Run" 2000` |
+| 1 | current main | off (remove the DLL) | F8 (Run 2000) |
 | 2 | current main | on, defaults, `iMaxOpsPerFrame=500` | same |
 | 3 | current main | on, `iMaxOpsPerFrame=1000`, speed-up on, recommended exclusions | same |
 | 4 | thread-safe natives (merged in main since PR #2: same as 3) | as 3 | same |
@@ -61,7 +60,7 @@ Sync, two games in the session, also from both sides (leader → member and memb
 
 | # | Build | Commands |
 |---|---|---|
-| S1 | current main | `cgf "EATBench.Ping" 50`, then `cgf "EATBench.Burst" 10` |
+| S1 | current main | F10 (Ping 50), then F12 (Burst 10) |
 | S2 | after task 1 (60 Hz, drained queue) | same |
 
 `Listen` polls once per frame, so each round trip includes up to one extra frame on the partner. That's the same
@@ -82,5 +81,5 @@ Expect today: ping roughly 100–250 ms (up to one 100 ms tick on each side plus
   (the bench measures the Papyrus pattern; add a batched native version to it when 1b.b exists).
 - Speed-up = run 1 ms / run N ms per test. Frames per call = ms per call / frame time.
 
-`cgf` is the vanilla console command for calling a global Papyrus function. If it isn't recognized in your build,
+Skyrim has no console command for calling a script function (`cgf` is Fallout 4 only): use the keys.
 bind `EATBench.Run` to a key through the plugin instead.

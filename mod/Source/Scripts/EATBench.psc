@@ -49,17 +49,14 @@ Function Run(Int aiReps = 2000) global
 	String sNetwork = "skipped: not in co-op"
 	If bNetwork
 		Debug.Notification("EATBench: network tests with the party...")
-		; Asks the partner's game to listen. 0 first: a value only arrives as a change, and an earlier run may have left 1.
-		EnderalAllTogether.ShareValue("bench:listen", 0)
-		EnderalAllTogether.ShareValue("bench:listen", 1)
-		If WaitForPartner()
+		If WaitForPartner() ; also asks the partner's game to start answering
 			Ping(50)
 			Burst(10)
 			Burst(30)
 			sNetwork = "done"
 		Else
 			sNetwork = "skipped: no partner answered (are you in a party, with the same build?)"
-			Log("Network tests skipped: no partner answered in 15 s")
+			Log("Network tests skipped: no partner answered in 20 s")
 		EndIf
 		EnderalAllTogether.ShareValue("bench:listen", 0) ; the partner stops listening
 	EndIf
@@ -180,22 +177,25 @@ EndFunction
 
 ; ---------------------------------------------------------------- party round trip
 
-; True once the partner's game echoes a ping (it starts listening when asked; up to 15 s for that).
+; Asks the partner's game to answer ("bench:listen" = a fresh token: its EnderalAllTogether.OnShared starts Answer) and
+; waits until it echoes a ping. Both are sent again every 2 s with new values (a lost message, or a game that was busy
+; aligning with the party, doesn't stop the run); a newer token replaces the partner's earlier answerer, so only one
+; ever runs. Up to 20 s.
 Bool Function WaitForPartner() global
 	Int n = Utility.RandomInt(1, 100000) * 1000 + 777
 	Float t = Now()
-	Float fResend = t + 3.0
-	EnderalAllTogether.ShareValue("bench:ping", n)
-	While Now() - t < 15.0
-		If EnderalAllTogether.GetSharedValue("bench:pong", -1) == n
-			Log("partner answered after " + ((Now() - t) * 1000.0) + " ms (its listener starting up)")
-			Return True
+	Float fResend = t
+	While Now() - t < 20.0
+		If Now() >= fResend
+			fResend = Now() + 2.0
+			n += 1 ; new values, so the partner sees changes
+			EnderalAllTogether.ShareValue("bench:listen", Utility.RandomInt(1, 1000000000))
+			EnderalAllTogether.ShareValue("bench:ping", n)
 		EndIf
 		Utility.Wait(0.05)
-		If Now() >= fResend ; every 3 s: the first message after a quiet spell can get lost
-			fResend = Now() + 3.0
-			n += 1 ; a new value, so the listener sees a change
-			EnderalAllTogether.ShareValue("bench:ping", n)
+		If EnderalAllTogether.GetSharedValue("bench:pong", -1) == n
+			Log("partner answered after " + ((Now() - t) * 1000.0) + " ms")
+			Return True
 		EndIf
 	EndWhile
 	Return False
@@ -269,16 +269,38 @@ Function Burst(Int aiSize = 10) global
 	EndIf
 EndFunction
 
-; The partner's side, started by EnderalAllTogether.OnShared when "bench:listen" becomes 1: echoes every "bench:ping"
-; back as "bench:pong" until the benching game sets "bench:listen" to 0 (or after afSeconds). Polls once per frame.
-Function Listen(Float afSeconds = 600.0) global
+; The partner's side, started by EnderalAllTogether.OnShared when "bench:listen" gets a new token: echoes every
+; "bench:ping" back as "bench:pong" while that token is current (the benching game sets 0 when it's done, a newer token
+; replaces this one). Polls once per frame. At most 10 minutes.
+Function Answer(Int aiToken) global
 	If !EnderalAllTogether.IsLoaded()
 		Return
 	EndIf
-	Debug.Notification("EATBench: answering your partner's network tests...")
+	Int iLast = EnderalAllTogether.GetSharedValue("bench:ping", -1) - 1 ; the ping that came with the token counts too
+	Float t = Now()
+	Bool bShown = False
+	While Now() - t < 600.0 && EnderalAllTogether.GetSharedValue("bench:listen", 0) == aiToken
+		Int n = EnderalAllTogether.GetSharedValue("bench:ping", -1)
+		If n != iLast
+			iLast = n
+			EnderalAllTogether.ShareValue("bench:pong", n)
+		EndIf
+		If !bShown
+			bShown = True
+			Debug.Notification("EATBench: answering your partner's network tests...")
+		EndIf
+		Utility.Wait(0.001)
+	EndWhile
+	If EnderalAllTogether.GetSharedValue("bench:listen", 0) == 0
+		Debug.Notification("EATBench: partner's network tests over")
+	EndIf
+EndFunction
+
+; Manual answering for afSeconds (the old Listen key, off by default).
+Function Listen(Float afSeconds = 300.0) global
 	Int iLast = EnderalAllTogether.GetSharedValue("bench:ping", -1)
 	Float t = Now()
-	While Now() - t < afSeconds && EnderalAllTogether.GetSharedValue("bench:listen", 0) == 1
+	While Now() - t < afSeconds
 		Int n = EnderalAllTogether.GetSharedValue("bench:ping", -1)
 		If n != iLast
 			iLast = n
@@ -286,5 +308,4 @@ Function Listen(Float afSeconds = 600.0) global
 		EndIf
 		Utility.Wait(0.001)
 	EndWhile
-	Debug.Notification("EATBench: partner's network tests over")
 EndFunction

@@ -1,21 +1,19 @@
 # EATBench: measuring script speed and sync
 
-## Install
-1. `EATBench.pex` ships in `mod/Scripts` of the debug builds (source: `mod/Source/Scripts/EATBench.psc`).
-2. Keys, set in `SKSE/Plugins/EnderalAllTogether.ini` under `[Debug]` (0 = off), work only in gameplay (no menu,
-   console or chat open):
+## How to run
+1. Both games on the same build, in the same party, in the same quiet cell, not in a menu. Use a **throwaway save**:
+   bench values are kept in the co-save.
+2. On one game press **F8** (Fn+8 on a 60% keyboard; set in `SKSE/Plugins/EnderalAllTogether.ini`, `[Debug]`).
+   That's all: it runs every test in order and shows a message box when it's done (a few minutes).
+   - script engine tests on this game (the other game just stands there);
+   - network tests: the partner's game starts answering by itself (it shows "answering your partner's network
+     tests"), then Ping 50, Burst 10, Burst 30;
+   - a message box: OK closes it.
+3. Then press F8 on the other game, for the other direction and its own script numbers.
 
-   | Key | Call |
-   |---|---|
-   | F8 (66) | `EATBench.Run(2000)` |
-   | F10 (68) | `EATBench.Ping(50)` |
-   | F11 (87) | `EATBench.Listen(300)` |
-   | F12 (88) | `EATBench.Burst(10)` |
-
-   The plugin logs each key press in `EnderalAllTogether.log` (`bench key: EATBench.Run`).
-3. For Ping/Burst: on the partner's game press F11 (Listen) first, then F10 / F12 on yours. Not F9: it's quickload.
-   On a 60% keyboard: Fn+8, Fn+0, Fn+-, Fn+=. Punctuation keys didn't reach the game under Wine.
-4. Both games need the same build. Use a **throwaway save**: bench keys are kept in the co-save.
+A second F8 while a run is going is ignored. If no partner answers within 15 s, the network tests are skipped (the box
+says so). Results: `Logs/Script/User/EATBench.0.log` in each game's `My Games` folder; the plugin logs each key press
+in `EnderalAllTogether.log`.
 
 ## Logging (vanilla Papyrus + STR is enough)
 Enderal profile ini (`Enderal.ini` / `Skyrim.ini` in the MO2 profile), section `[Papyrus]`:
@@ -44,7 +42,7 @@ Note fps (MangoHud) for every run. Same save, same cell, same spot.
 
 | # | Build | Papyrus Tweaks | Command |
 |---|---|---|---|
-| 1 | current main | off (remove the DLL) | F8 (Run 2000) |
+| 1 | current main | off (remove the DLL) | F8 |
 | 2 | current main | on, defaults, `iMaxOpsPerFrame=500` | same |
 | 3 | current main | on, `iMaxOpsPerFrame=1000`, speed-up on, recommended exclusions | same |
 | 4 | thread-safe natives (merged in main since PR #2: same as 3) | as 3 | same |
@@ -60,7 +58,7 @@ Sync, two games in the session, also from both sides (leader → member and memb
 
 | # | Build | Commands |
 |---|---|---|
-| S1 | current main | F10 (Ping 50), then F12 (Burst 10) |
+| S1 | current main | F8 on each game (Ping 50, Burst 10, Burst 30 are part of it) |
 | S2 | after task 1 (60 Hz, drained queue) | same |
 
 `Listen` polls once per frame, so each round trip includes up to one extra frame on the partner. That's the same

@@ -7,15 +7,14 @@
 
    | Key | Call |
    |---|---|
-   | `[` (26) | `EATBench.Run(2000)` |
-   | `]` (27) | `EATBench.Ping(50)` |
-   | `;` (39) | `EATBench.Listen(300)` |
-   | `'` (40) | `EATBench.Burst(10)` |
+   | F8 (66) | `EATBench.Run(2000)` |
+   | F10 (68) | `EATBench.Ping(50)` |
+   | F11 (87) | `EATBench.Listen(300)` |
+   | F12 (88) | `EATBench.Burst(10)` |
 
-   The console still works too: `cgf "EATBench.Run" 2000` (and other sizes, e.g. `cgf "EATBench.Burst" 30`).
    The plugin logs each key press in `EnderalAllTogether.log` (`bench key: EATBench.Run`).
-3. For Ping/Burst: on the partner's game press `;` (Listen) first, then `]` / `'` on yours. (Not the F-row: F9 is
-   quickload, and 60% keyboards have no F-row.)
+3. For Ping/Burst: on the partner's game press F11 (Listen) first, then F10 / F12 on yours. Not F9: it's quickload.
+   On a 60% keyboard: Fn+8, Fn+0, Fn+-, Fn+=. Punctuation keys didn't reach the game under Wine.
 4. Both games need the same build. Use a **throwaway save**: bench keys are kept in the co-save.
 
 ## Logging (vanilla Papyrus + STR is enough)

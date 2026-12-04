@@ -59,6 +59,8 @@ namespace EAT::Party
         };
         std::vector<PendingFrenzy> g_frenzies;  // main thread
 
+        bool g_playerWasDead = false;  // main thread: last tick's IsDead() of the player
+
         std::int64_t NowMs()
         {
             using namespace std::chrono;
@@ -472,6 +474,7 @@ namespace EAT::Party
         g_mountResets.clear();
         g_arriveUntil = 0;
         g_frenzies.clear();
+        g_playerWasDead = false;
     }
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
@@ -555,6 +558,16 @@ namespace EAT::Party
 
     void Tick()
     {
+        // Skyrim Together brings a dead player back instead of loading a save, and effects such as the Overwhelming
+        // Arcane Fever screen don't survive that: Papyrus puts them back.
+        if (const auto player = RE::PlayerCharacter::GetSingleton()) {
+            const bool dead = player->IsDead();
+            if (g_playerWasDead && !dead) {
+                SKSE::log::info("player came back to life");
+                CallScript("Respawned", RE::MakeFunctionArguments());
+            }
+            g_playerWasDead = dead;
+        }
         if (!g_frenzies.empty()) {
             if (Net::HasPeers())
                 ApplyFrenzies();

@@ -360,18 +360,27 @@ bool isdead
 Function EATFeverOverwhelmed(bool abOn, bool abLoaded)
 	; Loaded at run time: the plugin's forms aren't properties of this script in Enderal's own records.
 	Spell kFever = Game.GetFormFromFile(0x809, "EnderalAllTogether.esp") as Spell ; _EAT_Arkanistenfieber100
+	ImageSpaceModifier kRed = Game.GetFormFromFile(0x806, "EnderalAllTogether.esp") as ImageSpaceModifier ; _EAT_OverwhelmingFeverIMOD
 	If !kFever
 		return
 	EndIf
 	bool bHas = Player.HasSpell(kFever)
 	If abLoaded
 		If bHas
-			; The effect's red image space is gone after a load: give the ability again so it comes back.
+			; The red screen is gone after a load or a Skyrim Together respawn: give the ability again and put the screen
+			; back. The screen is driven from here (not only by the ability's effect, which didn't show it reliably).
 			Player.RemoveSpell(kFever)
 			Player.AddSpell(kFever, false)
+			If kRed
+				kRed.Remove()
+				kRed.Apply()
+			EndIf
 		EndIf
 	ElseIf abOn && !bHas
 		Player.AddSpell(kFever, false)
+		If kRed
+			kRed.Apply()
+		EndIf
 		_00E_Player_sArcaneFever_Worsen.Show()
 		Debug.Notification("Your Arcane Fever overwhelms you! Lower it below 100 to recover.")
 		If !bDoneArcanistsFever
@@ -380,6 +389,9 @@ Function EATFeverOverwhelmed(bool abOn, bool abLoaded)
 		EndIf
 	ElseIf !abOn && bHas
 		Player.RemoveSpell(kFever)
+		If kRed
+			kRed.Remove()
+		EndIf
 		_00E_Player_sArcaneFever_Cure.Show()
 	EndIf
 EndFunction

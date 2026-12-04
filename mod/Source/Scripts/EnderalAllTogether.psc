@@ -121,6 +121,14 @@ Function ReleaseHere(Bool abControls) global
 	Game.ShowFirstPersonGeometry(True)
 EndFunction
 
+; This player came back to life (a Skyrim Together respawn; called by the plugin): effects the respawn cleared come back.
+Function Respawned() global
+	_00E_EPUpdateFunctions kPlayer = Game.GetPlayer() as _00E_EPUpdateFunctions
+	If kPlayer
+		kPlayer.EATFeverOverwhelmed(false, true) ; the Overwhelming Arcane Fever screen
+	EndIf
+EndFunction
+
 ; A party member's Eye of the Storm: time slows on this game too, for as long as it does on theirs (called by the plugin).
 ; Same ability as the talent's (slowdown, its screen effect, no kill moves), without the talent itself.
 Function SlowTimeWithParty(Bool abStart) global

@@ -5,32 +5,21 @@
 #include <charconv>
 #include <chrono>
 #include <format>
-#include <fstream>
 #include <map>
 #include <set>
 #include <vector>
 
 #include "GlobalSync.h"
 #include "Net.h"
-#include "Work.h"
+#include "Papyrus.h"
 
 namespace EAT::Party
 {
     namespace
     {
-        constexpr const char* kScript = "EnderalAllTogether";
-        constexpr const char* kIniPath = "Data/SKSE/Plugins/EnderalAllTogether.ini";
-
-        std::uint32_t             g_unstuckKey = 207;  // End
         std::atomic<std::int64_t> g_quietUntil{ 0 };   // a release we ran ourselves is not shared back before this
         std::int64_t              g_surrenderUntil = 0;  // a second press can't pay before the first payment applied
         std::vector<std::int64_t> g_mountResets;         // main thread: when to reset the other players' animations
-
-        // [Debug] keys for the EATBench benchmark script (tools/BENCH.md): 0 = off.
-        std::uint32_t g_benchRunKey = 0;
-        std::uint32_t g_benchPingKey = 0;
-        std::uint32_t g_benchListenKey = 0;
-        std::uint32_t g_benchBurstKey = 0;
 
         // After a Myrad flight the leader lands well after the others arrive, so the reset is repeated a few times.
         constexpr std::int64_t kMountResetDelaysMs[] = { 500, 3000, 8000, 15000 };
@@ -67,23 +56,11 @@ namespace EAT::Party
             return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
         }
 
-        // Calls a global function of EnderalAllTogether.psc.
-        void CallScript(const char* a_function, RE::BSScript::IFunctionArguments* a_args)
-        {
-            const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-            if (!vm) {
-                delete a_args;
-                return;
-            }
-            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-            vm->DispatchStaticCall(kScript, a_function, a_args, callback);
-        }
-
         // Releasing runs Enderal's own stop functions, which share a release again: keep quiet for a few seconds.
         void RunRelease(const char* a_function)
         {
             g_quietUntil = NowMs() + 5000;
-            CallScript(a_function, RE::MakeFunctionArguments());
+            Papyrus::Call(a_function, RE::MakeFunctionArguments());
         }
 
         // Other players as this game shows them: Skyrim Together spawns them with a temporary reference and a temporary
@@ -135,58 +112,6 @@ namespace EAT::Party
         bool IsDesignatedPlayer(RE::StaticFunctionTag*)
         {
             return Net::IsReferenceSnapshot();
-        }
-
-        // Form IDs only: the list is read on the script thread, the forms are looked up again on the main thread.
-        std::vector<RE::FormID> IdsOf(RE::BGSListForm* a_list)
-        {
-            std::vector<RE::FormID> ids;
-            if (!a_list)
-                return ids;
-            for (const auto form : a_list->forms)
-                if (form)
-                    ids.push_back(form->GetFormID());
-            if (a_list->scriptAddedTempForms)
-                for (const auto id : *a_list->scriptAddedTempForms)
-                    ids.push_back(id);
-            return ids;
-        }
-
-        // A vision without time stop (_00E_VisionControl): everything that changes the involved and frozen actors, in one
-        // frame on the main thread, instead of one frame per call. Latent: the script goes on once it happened, with the
-        // involved actors (for their visual effect, which stays in Papyrus).
-        RE::BSScript::LatentStatus ApplyVision(RE::VMStackID a_stack, RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze, bool a_start)
-        {
-            Work::Push([a_stack, a_start, refs = IdsOf(a_refs), freeze = IdsOf(a_freeze)] {
-                std::vector<RE::Actor*> actors;
-                for (const auto id : refs) {
-                    const auto actor = RE::TESForm::LookupByID<RE::Actor>(id);
-                    if (!actor)
-                        continue;
-                    if (a_start && actor->IsDisabled())
-                        actor->Enable(false);
-                    actor->SetAlpha(a_start ? 0.5f : 1.0f);
-                    actors.push_back(actor);
-                }
-                for (const auto id : freeze)
-                    if (const auto actor = RE::TESForm::LookupByID<RE::Actor>(id))
-                        actor->EnableAI(!a_start);
-                if (const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton())
-                    vm->ReturnLatentResult(a_stack, actors);
-            });
-            return RE::BSScript::LatentStatus::kStarted;
-        }
-
-        RE::BSScript::LatentStatus ApplyVisionStart(RE::BSScript::Internal::VirtualMachine*, RE::VMStackID a_stack, RE::StaticFunctionTag*,
-            RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze)
-        {
-            return ApplyVision(a_stack, a_refs, a_freeze, true);
-        }
-
-        RE::BSScript::LatentStatus ApplyVisionEnd(RE::BSScript::Internal::VirtualMachine*, RE::VMStackID a_stack, RE::StaticFunctionTag*,
-            RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze)
-        {
-            return ApplyVision(a_stack, a_refs, a_freeze, false);
         }
 
         void ShareRelease(RE::StaticFunctionTag*)
@@ -267,7 +192,7 @@ namespace EAT::Party
                     return false;
                 const auto seconds = static_cast<std::int32_t>((a_frenzy.endMs - now + 999) / 1000);
                 SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, a_frenzy.target, seconds);
-                CallScript("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target),
+                Papyrus::Call("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target),
                                                     static_cast<float>(a_frenzy.mult), static_cast<std::int32_t>(seconds)));
                 return true;
             });
@@ -275,7 +200,7 @@ namespace EAT::Party
 
         void SlowTimeHere(bool a_start)
         {
-            CallScript("SlowTimeWithParty", RE::MakeFunctionArguments(static_cast<bool>(a_start)));
+            Papyrus::Call("SlowTimeWithParty", RE::MakeFunctionArguments(static_cast<bool>(a_start)));
         }
 
         // A companion's reaction in this player's conversation: the others show the same message.
@@ -301,7 +226,7 @@ namespace EAT::Party
                     queued.push_back(music->GetFormID());
             }
             for (const auto id : queued)
-                CallScript("RemoveMusic", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
+                Papyrus::Call("RemoveMusic", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
             SKSE::log::info("unstuck: removed {} of {} queued music entries", queued.size(), manager->musicQueue.size());
         }
 
@@ -328,115 +253,9 @@ namespace EAT::Party
                 return;
             g_surrenderUntil = NowMs() + 3000;
             for (const auto id : owed)
-                CallScript("PayBounty", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
+                Papyrus::Call("PayBounty", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
             SKSE::log::info("unstuck: surrendering to {} guard faction(s)", owed.size());
         }
-
-        // ---- keys ----
-        // Reads every "name=value" line of the ini (sections are only for people reading it).
-        void LoadKeys()
-        {
-            const auto trim = [](std::string_view a_s) {
-                const auto b = a_s.find_first_not_of(" \t\r");
-                const auto e = a_s.find_last_not_of(" \t\r");
-                return b == std::string_view::npos ? std::string_view{} : a_s.substr(b, e - b + 1);
-            };
-            const std::pair<std::string_view, std::uint32_t*> keys[] = {
-                { "iUnstuckKey", &g_unstuckKey },
-                { "iBenchRunKey", &g_benchRunKey },
-                { "iBenchPingKey", &g_benchPingKey },
-                { "iBenchListenKey", &g_benchListenKey },
-                { "iBenchBurstKey", &g_benchBurstKey },
-            };
-            std::ifstream ini(kIniPath);
-            std::string   line;
-            while (std::getline(ini, line)) {
-                const auto eq = line.find('=');
-                if (eq == std::string::npos)
-                    continue;
-                const auto name = trim(std::string_view(line).substr(0, eq));
-                const auto value = trim(std::string_view(line).substr(eq + 1));
-                for (const auto& [keyName, target] : keys) {
-                    if (name != keyName)
-                        continue;
-                    std::uint32_t key = 0;
-                    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), key);
-                    if (error == std::errc{} && key < 256 && (key > 0 || target != &g_unstuckKey))
-                        *target = key;
-                }
-            }
-            SKSE::log::info("unstuck key: {}", g_unstuckKey);
-            if (g_benchRunKey || g_benchPingKey || g_benchListenKey || g_benchBurstKey)
-                SKSE::log::info("bench keys: run {}, ping {}, listen {}, burst {}", g_benchRunKey, g_benchPingKey, g_benchListenKey, g_benchBurstKey);
-        }
-
-        // Calls a global function of the EATBench debug script (not part of the mod's normal install). A missing script
-        // only logs an error in the Papyrus log.
-        void RunBench(const char* a_function, RE::BSScript::IFunctionArguments* a_args)
-        {
-            SKSE::log::info("bench key: EATBench.{}", a_function);
-            const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-            if (!vm) {
-                delete a_args;
-                return;
-            }
-            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-            vm->DispatchStaticCall("EATBench", a_function, a_args, callback);
-        }
-
-        // Only while the game itself has your input: any menu, text field or chat window takes it.
-        bool InGameplay()
-        {
-            const auto controls = RE::ControlMap::GetSingleton();
-            if (!controls)
-                return false;
-            const auto& data = controls->GetRuntimeData();
-            return data.textEntryCount == 0 && !data.contextPriorityStack.empty() &&
-                   data.contextPriorityStack.back() == RE::UserEvents::INPUT_CONTEXT_ID::kGameplay;
-        }
-
-        class InputSink : public RE::BSTEventSink<RE::InputEvent*>
-        {
-        public:
-            static InputSink* Get()
-            {
-                static InputSink sink;
-                return &sink;
-            }
-
-            RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* a_event, RE::BSTEventSource<RE::InputEvent*>*) override
-            {
-                for (auto event = a_event ? *a_event : nullptr; event; event = event->next) {
-                    const auto button = event->AsButtonEvent();
-                    if (!button || !button->IsDown() || button->GetDevice() != RE::INPUT_DEVICE::kKeyboard)
-                        continue;
-                    const auto key = button->GetIDCode();
-                    if (key == 0)
-                        continue;
-                    if (key != g_unstuckKey && key != g_benchRunKey && key != g_benchPingKey && key != g_benchListenKey && key != g_benchBurstKey)
-                        continue;
-                    if (!GlobalSync::InGame() || !InGameplay())  // menus, chat, console, main menu, loading
-                        continue;
-                    if (key != g_unstuckKey) {
-                        if (key == g_benchRunKey)
-                            RunBench("Run", RE::MakeFunctionArguments(static_cast<std::int32_t>(2000)));
-                        else if (key == g_benchPingKey)
-                            RunBench("Ping", RE::MakeFunctionArguments(static_cast<std::int32_t>(50)));
-                        else if (key == g_benchListenKey)
-                            RunBench("Listen", RE::MakeFunctionArguments(300.0f));
-                        else if (key == g_benchBurstKey)
-                            RunBench("Burst", RE::MakeFunctionArguments(static_cast<std::int32_t>(10)));
-                        continue;
-                    }
-                    SKSE::log::info("unstuck key pressed");
-                    RunRelease("Unstuck");
-                    ClearMusic();
-                    Surrender();
-                    ResetOtherPlayers();  // a partner stuck in an animation on this game (Myrad flight)
-                }
-                return RE::BSEventNotifyControl::kContinue;
-            }
-        };
     }
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
@@ -444,6 +263,7 @@ namespace EAT::Party
         // Thread-safe natives are callable from tasklets: scripts don't wait a frame for each call.
         // Queue() is locked, the flags read here are atomics or immutable form data.
         constexpr bool kFast = true;
+        const auto     kScript = Papyrus::kScript;
         a_vm->RegisterFunction("InCoop", kScript, InCoop, kFast);
         a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease, kFast);
         a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel, kFast);
@@ -454,17 +274,15 @@ namespace EAT::Party
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
-        // Queue their work for the main thread (Work) and resume the script once it ran.
-        a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionStart", kScript, ApplyVisionStart, kFast);
-        a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionEnd", kScript, ApplyVisionEnd, kFast);
         return true;
     }
 
-    void InstallInput()
+    void Unstuck()
     {
-        LoadKeys();
-        if (const auto input = RE::BSInputDeviceManager::GetSingleton())
-            input->AddEventSink(InputSink::Get());
+        RunRelease("Unstuck");
+        ClearMusic();
+        Surrender();
+        ResetOtherPlayers();  // a partner stuck in an animation on this game (Myrad flight)
     }
 
     void OnGameUnloaded()
@@ -537,7 +355,7 @@ namespace EAT::Party
                 std::from_chars(changeText.data(), changeText.data() + changeText.size(), change).ec != std::errc{} || change == 0)
                 return;
             if (const auto actor = RE::TESForm::LookupByID<RE::Actor>(id))
-                CallScript("ShowSympathy", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor), static_cast<std::int32_t>(change)));
+                Papyrus::Call("ShowSympathy", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor), static_cast<std::int32_t>(change)));
         } else if (a_message.starts_with("T|")) {
             RE::FormID     id = 0;
             const auto     text = std::string_view(a_message).substr(2);
@@ -551,7 +369,7 @@ namespace EAT::Party
             if (const auto destination = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
                 g_arriveUntil = NowMs() + kArriveMs;
                 SKSE::log::info("partner travelled: following to {:X}", id);
-                CallScript("ArriveAt", RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(destination)));
+                Papyrus::Call("ArriveAt", RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(destination)));
             }
         }
     }
@@ -564,7 +382,7 @@ namespace EAT::Party
             const bool dead = player->IsDead();
             if (g_playerWasDead && !dead) {
                 SKSE::log::info("player came back to life");
-                CallScript("Respawned", RE::MakeFunctionArguments());
+                Papyrus::Call("Respawned", RE::MakeFunctionArguments());
             }
             g_playerWasDead = dead;
         }

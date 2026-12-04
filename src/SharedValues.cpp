@@ -9,6 +9,7 @@
 
 #include "GlobalSync.h"
 #include "Net.h"
+#include "Papyrus.h"
 
 namespace EAT::SharedValues
 {
@@ -33,7 +34,7 @@ namespace EAT::SharedValues
         std::map<std::string, std::int32_t>      g_values;
         std::map<std::string, clock::time_point> g_changedAt;  // last change per key, not saved
         std::map<std::string, std::int64_t>      g_stamps;     // wall clock of the last change per key, saved; missing = 0
-        std::map<std::string, std::int32_t>      g_local;      // SetLocalValue: saved, never shared
+        std::map<std::string, std::int32_t>      g_local;      // this save's own values (ClaimCountDelta), never shared
 
         // Party counters ("count:..."): changes travel as differences (KC|), so two players counting at the same moment
         // both count; a whole value (snapshot or K|) only ever raises the counter.
@@ -53,11 +54,7 @@ namespace EAT::SharedValues
             if (const auto source = SKSE::GetModCallbackEventSource())
                 source->SendEvent(&event);
             // Scripts that can't listen for mod events (quest scripts) get it here: EnderalAllTogether.OnShared.
-            if (const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
-                RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-                vm->DispatchStaticCall("EnderalAllTogether", "OnShared",
-                    RE::MakeFunctionArguments(RE::BSFixedString(a_key), static_cast<std::int32_t>(a_value)), callback);
-            }
+            Papyrus::Call("OnShared", RE::MakeFunctionArguments(RE::BSFixedString(a_key), static_cast<std::int32_t>(a_value)));
         }
 
         // ---- Papyrus (EnderalAllTogether.psc) ----
@@ -69,7 +66,7 @@ namespace EAT::SharedValues
         void ShareValue(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_value)
         {
             const std::string key(a_key.c_str());
-            if (key.empty() || key.size() > kMaxKeyLength || key.find_first_of("|=;@") != std::string::npos)
+            if (!ValidKey(key))
                 return;
             std::int64_t stamp = 0;
             {
@@ -103,22 +100,6 @@ namespace EAT::SharedValues
             return value;
         }
 
-        void SetLocalValue(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_value)
-        {
-            const std::string key(a_key.c_str());
-            if (!ValidKey(key))
-                return;
-            std::scoped_lock l(g_lock);
-            g_local[key] = a_value;
-        }
-
-        std::int32_t GetLocalValue(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_default)
-        {
-            std::scoped_lock l(g_lock);
-            const auto it = g_local.find(a_key.c_str());
-            return it == g_local.end() ? a_default : it->second;
-        }
-
         // The part of a party counter this game hasn't applied yet, marked applied in the same step (under the lock: two
         // script threads asking at once never both get it).
         std::int32_t ClaimCountDelta(RE::StaticFunctionTag*, RE::BSFixedString a_count, RE::BSFixedString a_applied)
@@ -142,6 +123,30 @@ namespace EAT::SharedValues
         }
 
         // ---- save game ----
+        // A key in a record: its length, then its bytes.
+        void WriteKey(SKSE::SerializationInterface* a_intfc, const std::string& a_key)
+        {
+            const auto length = static_cast<std::uint32_t>(a_key.size());
+            a_intfc->WriteRecordData(length);
+            a_intfc->WriteRecordData(a_key.data(), length);
+        }
+
+        // False on a damaged record (keep what was read so far).
+        bool ReadKey(SKSE::SerializationInterface* a_intfc, std::string& a_key)
+        {
+            std::uint32_t length = 0;
+            if (!a_intfc->ReadRecordData(&length, sizeof(length)) || length == 0 || length > kMaxKeyLength)
+                return false;
+            a_key.assign(length, '\0');
+            return a_intfc->ReadRecordData(a_key.data(), length) == length;
+        }
+
+        // A record's entry count, within reason.
+        bool ReadCount(SKSE::SerializationInterface* a_intfc, std::uint32_t& a_count)
+        {
+            return a_intfc->ReadRecordData(&a_count, sizeof(a_count)) && a_count <= kMaxSavedValues;
+        }
+
         void Save(SKSE::SerializationInterface* a_intfc)
         {
             std::scoped_lock l(g_lock);
@@ -150,9 +155,7 @@ namespace EAT::SharedValues
             const auto count = static_cast<std::uint32_t>(g_values.size());
             a_intfc->WriteRecordData(count);
             for (const auto& [key, value] : g_values) {
-                const auto length = static_cast<std::uint32_t>(key.size());
-                a_intfc->WriteRecordData(length);
-                a_intfc->WriteRecordData(key.data(), length);
+                WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
                 const auto it = g_stamps.find(key);
                 const std::int64_t stamp = it == g_stamps.end() ? 0 : it->second;
@@ -163,9 +166,7 @@ namespace EAT::SharedValues
                 return;
             a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_local.size()));
             for (const auto& [key, value] : g_local) {
-                const auto length = static_cast<std::uint32_t>(key.size());
-                a_intfc->WriteRecordData(length);
-                a_intfc->WriteRecordData(key.data(), length);
+                WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
         }
@@ -183,35 +184,24 @@ namespace EAT::SharedValues
                     GlobalSync::LoadStamps(a_intfc, version);
                     continue;
                 }
+                std::uint32_t count = 0;
+                std::string   key;
+                std::int32_t  value = 0;
                 if (type == kRecordLocal && version == kRecordLocalVersion) {
-                    std::uint32_t count = 0;
-                    if (!a_intfc->ReadRecordData(&count, sizeof(count)) || count > kMaxSavedValues)
+                    if (!ReadCount(a_intfc, count))
                         continue;
                     for (std::uint32_t i = 0; i < count; ++i) {
-                        std::uint32_t keyLength = 0;
-                        if (!a_intfc->ReadRecordData(&keyLength, sizeof(keyLength)) || keyLength == 0 || keyLength > kMaxKeyLength)
-                            break;
-                        std::string  key(keyLength, '\0');
-                        std::int32_t value = 0;
-                        if (a_intfc->ReadRecordData(key.data(), keyLength) != keyLength || !a_intfc->ReadRecordData(&value, sizeof(value)))
+                        if (!ReadKey(a_intfc, key) || !a_intfc->ReadRecordData(&value, sizeof(value)))
                             break;
                         g_local[key] = value;
                     }
                     continue;
                 }
-                if (type != kRecordValues || version < 1 || version > kRecordVersion)
-                    continue;
-                std::uint32_t count = 0;
-                if (!a_intfc->ReadRecordData(&count, sizeof(count)) || count > kMaxSavedValues)
+                if (type != kRecordValues || version < 1 || version > kRecordVersion || !ReadCount(a_intfc, count))
                     continue;
                 for (std::uint32_t i = 0; i < count; ++i) {
-                    std::uint32_t keyLength = 0;
-                    if (!a_intfc->ReadRecordData(&keyLength, sizeof(keyLength)) || keyLength == 0 || keyLength > kMaxKeyLength)
-                        break;  // damaged record: keep what was read so far
-                    std::string key(keyLength, '\0');
-                    std::int32_t value = 0;
                     std::int64_t stamp = 0;
-                    if (a_intfc->ReadRecordData(key.data(), keyLength) != keyLength || !a_intfc->ReadRecordData(&value, sizeof(value)))
+                    if (!ReadKey(a_intfc, key) || !a_intfc->ReadRecordData(&value, sizeof(value)))
                         break;
                     if (version >= 2 && !a_intfc->ReadRecordData(&stamp, sizeof(stamp)))
                         break;
@@ -325,8 +315,6 @@ namespace EAT::SharedValues
         a_vm->RegisterFunction("ShareValue", "EnderalAllTogether", ShareValue, true);
         a_vm->RegisterFunction("GetSharedValue", "EnderalAllTogether", GetSharedValue, true);
         a_vm->RegisterFunction("AddSharedCount", "EnderalAllTogether", AddSharedCount, true);
-        a_vm->RegisterFunction("SetLocalValue", "EnderalAllTogether", SetLocalValue, true);
-        a_vm->RegisterFunction("GetLocalValue", "EnderalAllTogether", GetLocalValue, true);
         a_vm->RegisterFunction("ClaimCountDelta", "EnderalAllTogether", ClaimCountDelta, true);
         return true;
     }

@@ -9,8 +9,9 @@ namespace EAT::Party
 {
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm);
 
-    // Reads the unstuck key (and the [Debug] bench keys) from EnderalAllTogether.ini and starts listening (data loaded).
-    void InstallInput();
+    // The unstuck key (Keys): undoes what a broken scene left on this game (fade, controls, music, guards that won't stop
+    // fighting over a bounty, a partner stuck in an animation). Main thread.
+    void Unstuck();
 
     // Main thread: "X|release", "T|<destination form ID>", "Y|<actor form ID>|<change>", "W|mount" or
     // "E|1|<ms>" / "E|0" (Eye of the Storm started / ended) or "B|<victim>|<target>|<damage mult>|<seconds>" (Eldritch

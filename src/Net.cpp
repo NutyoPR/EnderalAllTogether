@@ -27,9 +27,11 @@ namespace EAT::Net
 
         using GetPartyLeaderId = std::uint32_t (*)();
 
-        struct Outgoing
+        // A message waiting to go out (peer = its recipient, 0 for the whole party) or a packet that came in (peer = its
+        // sender).
+        struct Packet
         {
-            std::uint32_t to;
+            std::uint32_t peer;
             std::string   bytes;
         };
 
@@ -40,9 +42,9 @@ namespace EAT::Net
         PeerHandler                   g_onPeer;
         std::mutex                    g_lock;
         std::set<std::uint32_t>       g_peers;
-        std::deque<Outgoing>          g_urgent;
-        std::deque<Outgoing>          g_bulk;
-        std::vector<Outgoing>         g_inbox;  // under g_lock; Outgoing::to holds the sender here
+        std::deque<Packet>            g_urgent;
+        std::deque<Packet>            g_bulk;
+        std::vector<Packet>           g_inbox;  // received, not yet handled (DrainInbox)
 
         // IsReference() as last computed on the main thread or in a party callback: script threads read this instead of
         // asking Skyrim Together themselves.
@@ -70,9 +72,9 @@ namespace EAT::Net
         }
 
         // Moves messages for a_to from the front of a_queue into a_packet while they fit. Under g_lock.
-        void Fill(std::string& a_packet, std::deque<Outgoing>& a_queue, std::uint32_t a_to)
+        void Fill(std::string& a_packet, std::deque<Packet>& a_queue, std::uint32_t a_to)
         {
-            while (!a_queue.empty() && a_queue.front().to == a_to) {
+            while (!a_queue.empty() && a_queue.front().peer == a_to) {
                 const auto& next = a_queue.front().bytes;
                 if (!a_packet.empty() && a_packet.size() + 1 + next.size() > SkyrimTogether::kMaxMessageSize)
                     break;
@@ -144,7 +146,7 @@ namespace EAT::Net
         auto& queue = a_bulk ? g_bulk : g_urgent;
         if (a_message == "R")  // one pending state request is enough
             for (const auto& queued : queue)
-                if (queued.bytes == "R" && queued.to == a_to)
+                if (queued.bytes == "R" && queued.peer == a_to)
                     return;
         if (queue.size() >= kMaxQueued)
             queue.pop_front();
@@ -166,7 +168,7 @@ namespace EAT::Net
 
     void DrainInbox()
     {
-        std::vector<Outgoing> inbox;
+        std::vector<Packet> inbox;
         {
             std::scoped_lock l(g_lock);
             inbox.swap(g_inbox);
@@ -178,7 +180,7 @@ namespace EAT::Net
             for (std::size_t pos = 0; pos <= packet.bytes.size();) {
                 const auto end = (std::min)(packet.bytes.find(kSeparator, pos), packet.bytes.size());
                 if (end > pos)
-                    g_onMessage(packet.to, packet.bytes.substr(pos, end - pos));
+                    g_onMessage(packet.peer, packet.bytes.substr(pos, end - pos));
                 pos = end + 1;
             }
         }
@@ -196,10 +198,10 @@ namespace EAT::Net
         {
             std::scoped_lock l(g_lock);
             if (!g_urgent.empty()) {
-                to = g_urgent.front().to;
+                to = g_urgent.front().peer;
                 Fill(packet, g_urgent, to);
             } else if (!g_bulk.empty()) {
-                to = g_bulk.front().to;
+                to = g_bulk.front().peer;
             } else {
                 return;
             }
@@ -251,10 +253,7 @@ namespace EAT::Net
         std::scoped_lock l(g_lock);  // the peer list can change on Skyrim Together's thread: check it under the lock
         return g_peers.empty() || *g_peers.begin() > self;
     }
-}
 
-namespace EAT::Net
-{
     void RefreshReference()
     {
         g_referenceSnapshot = IsReference();

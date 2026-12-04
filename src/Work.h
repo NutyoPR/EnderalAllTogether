@@ -13,6 +13,6 @@ namespace EAT::Work
     // next frame.
     void Drain();
 
-    // A save loading or leaving the party: drop what was queued for the old game.
+    // A save about to load: drop what was queued for the old game (its waiting scripts go with the old VM state).
     void Clear();
 }

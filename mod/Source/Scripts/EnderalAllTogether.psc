@@ -16,12 +16,8 @@ Int Function GetSharedValue(String asKey, Int aiDefault) global native
 ; counting at the same moment both count. Returns the new value. Arrivals are announced like shared values (OnShared).
 Int Function AddSharedCount(String asKey, Int aiDelta) global native
 
-; This game's own values, kept in its save and never shared.
-Function SetLocalValue(String asKey, Int aiValue) global native
-Int Function GetLocalValue(String asKey, Int aiDefault) global native
-
-; How much of the party counter asCount this game hasn't applied yet (local value asApplied), marked as applied in the
-; same step: two scripts asking at once never both get it.
+; How much of the party counter asCount this game hasn't applied yet (asApplied: kept in this save, never shared),
+; marked as applied in the same step: two scripts asking at once never both get it.
 Int Function ClaimCountDelta(String asCount, String asApplied) global native
 
 ; True when running under Skyrim Together (the plugin found its API), so other players may be around.

@@ -173,14 +173,17 @@ runtime switches and puzzles in progress. The full sorted list with reasons is i
 | `src/GlobalSync` | relationships, counters and story choices |
 | `src/SharedValues` | small shared values for patched scripts (house furniture), kept in the save |
 | `src/ObjectiveSync` | quest objectives for the whole party |
-| `src/Party` | scenes and travel: designated player, shared releases and Myrad trips, unstuck key, shared Eye of the Storm, Eldritch Blood, vision batches |
+| `src/Party` | scenes and travel: designated player, shared releases and Myrad trips, unstuck, shared Eye of the Storm, Eldritch Blood |
+| `src/Vision` | vision starts and ends in one frame (batched actor changes) |
 | `src/Work` | main-thread queue for state changes that fast natives ask for |
+| `src/Keys` | the unstuck key and the EATBench debug key |
+| `src/Papyrus.h` | calling the mod's Papyrus functions from the plugin |
 | `src/Voice` | lines of talking activators (paintings, statues) for the whole party |
 | `src/SkyrimTogether.h` | our declaration of the Skyrim Together plugin API |
 | `mod/` | the script fixes (compiled `.pex` and patched sources) and the plugins |
 | `tools/make_esp.py` | builds `mod/EnderalAllTogether.esp` (healing beams) from Enderal's plugins |
 | `tools/bsa_extract.py`, `tools/pex_stubs.py` | Enderal's compiled scripts as declaration stubs, for compiling the patched scripts |
-| `tools/BENCH.md` | the EATBench benchmark (debug keys F9-F12) |
+| `tools/BENCH.md` | the EATBench benchmark (one debug key, F8) |
 | `tools/make_beam_nif.py` | builds the healing beam's model (`mod/meshes/EnderalAllTogether/HealBeam.nif`) from Skyrim's meshes |
 
 Pushes build on GitHub Actions; the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes a release.

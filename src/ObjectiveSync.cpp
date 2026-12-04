@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "Net.h"
+#include "Papyrus.h"
 
 namespace EAT::ObjectiveSync
 {
@@ -73,14 +74,8 @@ namespace EAT::ObjectiveSync
         // Through Papyrus (EnderalAllTogether.ApplyObjective), so the journal and its notifications update as usual.
         void ApplyNow(RE::TESQuest* a_quest, std::uint16_t a_index, std::uint8_t a_state)
         {
-            const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
-            if (!vm)
-                return;
-            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
-            vm->DispatchStaticCall("EnderalAllTogether", "ApplyObjective",
-                RE::MakeFunctionArguments(static_cast<RE::TESQuest*>(a_quest), static_cast<std::int32_t>(a_index),
-                    static_cast<std::int32_t>(a_state)),
-                callback);
+            Papyrus::Call("ApplyObjective", RE::MakeFunctionArguments(static_cast<RE::TESQuest*>(a_quest),
+                                                static_cast<std::int32_t>(a_index), static_cast<std::int32_t>(a_state)));
             SKSE::log::info("objective from the party: {} ({:X}) #{} -> {}", a_quest->GetFormEditorID(), a_quest->GetFormID(),
                 a_index, a_state);
         }

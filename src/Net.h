@@ -17,7 +17,8 @@ namespace EAT::Net
     // Separates the messages packed into one send. Never part of a message (Queue refuses those).
     inline constexpr char kSeparator = '\x1e';
 
-    // Finds the API and registers our channel. a_onMessage runs on the game thread, from DrainInbox. False when not running under Skyrim Together (API-Together).
+    // Finds the API and registers our channel. a_onMessage runs on the game thread, from DrainInbox. False when not
+    // running under Skyrim Together (API-Together).
     bool Connect(MessageHandler a_onMessage, PeerHandler a_onPeer);
     bool IsConnected();
 

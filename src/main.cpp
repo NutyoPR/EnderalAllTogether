@@ -20,10 +20,12 @@
 #include <vector>
 
 #include "GlobalSync.h"
+#include "Keys.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
 #include "Party.h"
 #include "SharedValues.h"
+#include "Vision.h"
 #include "Voice.h"
 #include "Work.h"
 
@@ -205,11 +207,11 @@ namespace
     {
         auto lastCheckup = steady_clock::now();
         for (;;) {
-            std::this_thread::sleep_for(2ms);
+            std::this_thread::sleep_for(4ms);  // well under a frame even at 144 fps
             if (!g_frameQueued.exchange(true))
                 AddTask([] {
-                    g_frameQueued = false;
                     Frame();
+                    g_frameQueued = false;  // after: never twice in the same frame
                 });
             if (steady_clock::now() - lastCheckup > 30s && !g_checkupQueued.exchange(true)) {
                 lastCheckup = steady_clock::now();
@@ -229,6 +231,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
+    SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
     EAT::SharedValues::RegisterSerialization();
 
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* a_msg) {
@@ -236,7 +239,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
         case SKSE::MessagingInterface::kDataLoaded:
             EAT::GlobalSync::Init();
             EAT::ObjectiveSync::Init();
-            EAT::Party::InstallInput();
+            EAT::Keys::Install();
             EAT::Voice::Install();
             if (EAT::Net::Connect(
                     [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)

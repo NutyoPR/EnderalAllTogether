@@ -52,6 +52,16 @@ Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global nativ
 Function ShareSympathy(Actor akActor, Int aiChange) global native
 
 
+; Makes the rest of the current event (and everything it calls) run its natives the normal way, one frame each, even
+; with Papyrus Tweaks' bSpeedUpNativeCalls on: for handlers whose order matters. Without Papyrus Tweaks it does
+; nothing (the plugin-version check avoids a missing-script error per call). Use sparingly.
+Function SlowPath() global
+	If SKSE.GetPluginVersion("PapyrusTweaks") > 0
+		PapyrusTweaks.DisableFastMode()
+	EndIf
+EndFunction
+
+
 ; ---- run by the plugin ----
 
 ; Undoes what scenes do to the player: vision effects, a black-hold fade, disabled controls. Runs on the partner's game

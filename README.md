@@ -11,6 +11,31 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   Without it, the sync plugin stays inactive (the script fixes still work).
 - Both players need the mod.
 
+## Papyrus Tweaks NG (optional, recommended)
+The mod is fast without it: every native of the plugin runs straight away on the script thread, and state changes that
+must happen on the main thread (a vision's actors) are batched into one frame. Papyrus Tweaks NG makes Enderal's own
+scripts faster too. Recommended settings, the same ini on every player:
+
+```ini
+[VM Tweaks (Tweaks that directly alter the script engine)]
+iMaxOpsPerFrame = 1000
+iStackDumpTimeoutMS = 15000
+
+[Experimental]
+bSpeedUpNativeCalls = true
+sScriptClassExclusions = <defaults>
+sScriptMethodPrefixesToExclude = <defaults>, Spline, Interrupt, Replace
+bBypassCorruptSaveMessage = false
+bIgnoreMemoryLimit = false
+```
+- `Spline, Interrupt, Replace` cover state-changing natives the defaults miss (`SplineTranslateTo`, `InterruptCast`,
+  SKSE's `ReplaceHeadPart`); `TranslateTo` is already covered by the default `Translate`. Skyrim Together hooks state
+  changes (activation, inventory, position...), which must stay on the main thread.
+- Versions: Skyrim 1.7.x needs 4.2.1 or newer (4.1.1 has no 1.7 support); 1.5.97 / 1.6.1170 use 4.1.1. 4.2.1 is
+  marked experimental and skips its debug-info hooks on 1.7: keep `bLoadDebugInformation=1` in the game's ini.
+- Builds before this one: also add `EnderalAllTogether` to `sScriptClassExclusions`. From this build on it isn't
+  needed: `IsDesignatedPlayer` reads a snapshot and is safe on any thread.
+
 ## What it does
 
 **Script fixes** (145 scripts)

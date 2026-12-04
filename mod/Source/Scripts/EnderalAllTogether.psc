@@ -139,8 +139,8 @@ EndFunction
 ; quest scripts, get their updates here.
 Function OnShared(String asKey, Int aiValue) global
 	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (debug builds): the partner asks this game to answer its tests
-		If asKey == "bench:listen" && aiValue == 1
-			EATBench.Listen()
+		If asKey == "bench:listen" && aiValue > 0
+			EATBench.Answer(aiValue)
 		EndIf
 		Return
 	EndIf

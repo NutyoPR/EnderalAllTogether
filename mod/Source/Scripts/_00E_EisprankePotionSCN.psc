@@ -8,6 +8,13 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 		Return
 	EndIf
 
+	; Enderal AllTogether: one icecap is +1 carry weight for everyone: a party counter, applied once on every game.
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.AddSharedCount("count:icecaps", 1)
+		EnderalAllTogether.ApplyIcecaps()
+		Return
+	EndIf
+
 	akTarget.ModActorValue("CarryWeight", 1)
 
 	_00E_CarryWeightEispranke.Show(akTarget.GetActorValue("CarryWeight"))

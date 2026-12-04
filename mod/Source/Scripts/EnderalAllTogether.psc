@@ -12,6 +12,18 @@ Function ShareValue(String asKey, Int aiValue) global native
 ; When a value arrives from the party, the mod event "EnderalAllTogether_Shared" is sent (strArg = key, numArg = value).
 Int Function GetSharedValue(String asKey, Int aiDefault) global native
 
+; Party counters, keys starting with "count:": adds aiDelta here and on every game, as a difference, so two players
+; counting at the same moment both count. Returns the new value. Arrivals are announced like shared values (OnShared).
+Int Function AddSharedCount(String asKey, Int aiDelta) global native
+
+; This game's own values, kept in its save and never shared.
+Function SetLocalValue(String asKey, Int aiValue) global native
+Int Function GetLocalValue(String asKey, Int aiDefault) global native
+
+; How much of the party counter asCount this game hasn't applied yet (local value asApplied), marked as applied in the
+; same step: two scripts asking at once never both get it.
+Int Function ClaimCountDelta(String asCount, String asApplied) global native
+
 ; True when running under Skyrim Together (the plugin found its API), so other players may be around.
 Bool Function InCoop() global native
 
@@ -176,6 +188,8 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf asKey == "count:icecaps" ; a party member ate an icecap
+		ApplyIcecaps()
 	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
 		_00E_NQ03_SkullSphereSC kSphere = Game.GetForm(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
 		If kSphere
@@ -199,6 +213,21 @@ Function OnShared(String asKey, Int aiValue) global
 			kMystical.TakenByParty()
 		EndIf
 		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
+	EndIf
+EndFunction
+
+; Icecaps eaten by the party ("count:icecaps"): each one is +1 carry weight for every player, once. Applies what this
+; game hasn't applied yet (_00E_EisprankePotionSCN after eating one, OnShared when a partner did).
+Function ApplyIcecaps() global
+	Int iDelta = ClaimCountDelta("count:icecaps", "icecaps:applied")
+	If iDelta <= 0
+		Return
+	EndIf
+	Actor kPlayer = Game.GetPlayer()
+	kPlayer.ModActorValue("CarryWeight", iDelta)
+	Message kMsg = Game.GetFormFromFile(0x000493CD, "Skyrim.esm") as Message ; _00E_CarryWeightEispranke
+	If kMsg
+		kMsg.Show(kPlayer.GetActorValue("CarryWeight"))
 	EndIf
 EndFunction
 

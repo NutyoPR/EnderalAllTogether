@@ -13,7 +13,9 @@ namespace EAT::SharedValues
     void RegisterSerialization();
 
     // Main thread: applies "K|key|value|stamp" or "KN|key=value@stamp;..." from another player. Like GlobalSync, the
-    // newest change of a key wins, whoever sends the snapshot (stamps are kept in the save).
+    // newest change of a key wins, whoever sends the snapshot (stamps are kept in the save). Party counters
+    // ("count:..." keys, AddSharedCount) travel as differences, "KC|key|difference"; a whole value only raises them.
+    // SetLocalValue/GetLocalValue keep values in this game's save that are never shared.
     void Apply(std::uint32_t a_sender, const std::string& a_message);
 
     // Sends all stored values (chunked) to the party (a_to = 0) or one player.

@@ -88,7 +88,8 @@ namespace
 
     bool IsSingleChange(const std::string& a_message)
     {
-        return a_message.starts_with("A|") || a_message.starts_with("S|") || a_message.starts_with("M|") || a_message.starts_with("K|");
+        return a_message.starts_with("A|") || a_message.starts_with("S|") || a_message.starts_with("M|") || a_message.starts_with("K|") ||
+               a_message.starts_with("KC|");
     }
 
     // Main thread: a message from another player.

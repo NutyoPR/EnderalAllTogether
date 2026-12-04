@@ -123,8 +123,8 @@ bIgnoreMemoryLimit = false
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
 - Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
   on that game too (its explosion still happens once). Eldritch Blood and Ghostwalk never mark your partner.
-- Icecaps raise only the eater's carry weight, and only they see the message. Mining next to a partner no longer
-  spams errors.
+- Icecaps: each one eaten raises everyone's carry weight by 1, once (two players eating at the same moment both
+  count; a reload never counts one twice). Mining next to a partner no longer spams errors.
 - Everyone rides their own mount: in co-op the horse flute brings your personal Whirlwind, horse or Father's Shadow,
   and the others see it too. Before, each mount existed once and the flute pulled it away from whoever had it.
 - Talking paintings and statues are heard by everyone: their lines (Rys in A Touching Effigy) play with voice and

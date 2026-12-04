@@ -33,7 +33,12 @@ namespace
     constexpr float kSettledSeconds = 10.0f;  // in game this long: trusted to answer state requests
     constexpr float kAskTimeout = 10.0f;      // nobody answered: this save's state is the party's
 
-    std::atomic<bool>          g_tickQueued{ false };
+    // The network side runs at most this often (the server's tick at 60 Hz), with the polls, so at 120 fps they don't
+    // run twice per network tick for nothing.
+    constexpr auto kNetPeriod = microseconds(16667);
+
+    std::atomic<bool>          g_frameQueued{ false };
+    steady_clock::time_point   g_lastNetTick{};  // main thread
     std::atomic<bool>          g_checkupQueued{ false };
     std::atomic<std::uint32_t> g_loggedLeader{ 0 };
     steady_clock::time_point   g_askedAt{};  // main thread: when this game last asked the party for its state
@@ -138,12 +143,11 @@ namespace
             BecomeAligned("loaded alone");
     }
 
-    // Game thread, ~10 times per second.
+    // Game thread, up to 60 times per second (not on the main menu or a loading screen).
     void Tick()
     {
-        static int s_ticks = 0;
         EAT::GlobalSync::Poll();
-        if (++s_ticks % 10 == 0 && EAT::GlobalSync::InGame())  // objectives change rarely: once a second is plenty
+        if (EAT::GlobalSync::InGame())
             EAT::ObjectiveSync::Poll();
         EAT::Party::Tick();
         EAT::Voice::Tick();
@@ -171,17 +175,37 @@ namespace
         g_wasReference = reference;
     }
 
-    // Queues the game-thread work, at most one of each pending, so nothing piles up during a loading screen.
-    // A full check-up every 30 s from the reference corrects lost messages.
+    bool InWorld()
+    {
+        const auto ui = RE::UI::GetSingleton();
+        return ui && !ui->IsMenuOpen(RE::MainMenu::MENU_NAME) && !ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+    }
+
+    // Main thread, every frame, menus included (a gameplay-only hook would stop while a menu is open).
+    void Frame()
+    {
+        EAT::Net::DrainInbox();  // always: received messages, in order
+        if (!InWorld())
+            return;
+        const auto now = steady_clock::now();
+        if (now - g_lastNetTick < kNetPeriod)
+            return;
+        g_lastNetTick = now;
+        Tick();
+    }
+
+    // Queues the frame's work, at most one pending, so nothing piles up during a loading screen: the SKSE task queue
+    // runs once per frame (re-queuing from inside a task would loop within the same frame). A full check-up every 30 s
+    // from the reference corrects lost messages.
     void Worker()
     {
         auto lastCheckup = steady_clock::now();
         for (;;) {
-            std::this_thread::sleep_for(100ms);
-            if (!g_tickQueued.exchange(true))
+            std::this_thread::sleep_for(2ms);
+            if (!g_frameQueued.exchange(true))
                 AddTask([] {
-                    Tick();
-                    g_tickQueued = false;
+                    g_frameQueued = false;
+                    Frame();
                 });
             if (steady_clock::now() - lastCheckup > 30s && !g_checkupQueued.exchange(true)) {
                 lastCheckup = steady_clock::now();
@@ -211,7 +235,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::Party::InstallInput();
             EAT::Voice::Install();
             if (EAT::Net::Connect(
-                    [](std::uint32_t a_sender, std::string a_message) { AddTask([a_sender, a_message] { Dispatch(a_sender, a_message); }); },
+                    [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
                     [](std::uint32_t, bool) {}))  // joining is noticed in Tick (HasPeers), which asks for the state
                 std::thread(Worker).detach();
             break;

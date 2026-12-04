@@ -5,14 +5,19 @@
 #include <string>
 
 // Talking to the other party members through Skyrim Together. Outgoing messages are queued and sent from the game
-// thread, at most 10 per second (the API allows 20 across all plugins); urgent messages go before bulk state.
-// Incoming messages arrive on Skyrim Together's thread.
+// thread up to 60 times a second, packed: one send carries as many queued messages as fit in 256 bytes, separated by
+// kSeparator. Sends stay within our own budget of 12 per second, burst 20 (the server allows 20 per second, burst 40,
+// across all plugins, and silently drops the rest). Urgent messages go before bulk state. Incoming messages arrive on
+// Skyrim Together's thread and are handled on the game thread (DrainInbox).
 namespace EAT::Net
 {
     using MessageHandler = std::function<void(std::uint32_t a_sender, std::string a_message)>;
     using PeerHandler = std::function<void(std::uint32_t a_player, bool a_joined)>;
 
-    // Finds the API and registers our channel. False when not running under Skyrim Together (API-Together).
+    // Separates the messages packed into one send. Never part of a message (Queue refuses those).
+    inline constexpr char kSeparator = '\x1e';
+
+    // Finds the API and registers our channel. a_onMessage runs on the game thread, from DrainInbox. False when not running under Skyrim Together (API-Together).
     bool Connect(MessageHandler a_onMessage, PeerHandler a_onPeer);
     bool IsConnected();
 
@@ -26,7 +31,10 @@ namespace EAT::Net
     // Drops everything not yet sent (a save is loading: its messages belong to the old game).
     void ClearOutbox();
 
-    // Sends the next queued message, if any. Game thread, ~10 times per second.
+    // Hands every received message to the handler, in order. Game thread, every frame.
+    void DrainInbox();
+
+    // Sends the next packet of queued messages, if the budget allows. Game thread, at most 60 times per second.
     void Pump();
 
     bool InParty();

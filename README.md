@@ -134,7 +134,10 @@ runtime switches and puzzles in progress. The full sorted list with reasons is i
 - Newest change wins: every value carries when it last changed (kept in the save), and a check-up never undoes a newer
   change, whoever leads. A game with an older value gets the newer one back. So a reconnect that moves leadership to
   a player with an older save can't roll the party back. Every overwrite is logged with the old and new value.
-- Messages go through Skyrim Together's plugin API to party members only (at most 10 per second).
+- Messages go through Skyrim Together's plugin API to party members only. The plugin checks for changes and sends up
+  to 60 times a second; one send packs as many messages as fit in 256 bytes, and it keeps to 12 sends per second
+  (burst 20), below the server's limit of 20 per second shared with other plugins, which drops whatever goes over.
+  A change usually reaches the others within a few frames plus the network round trip.
 
 ## Source layout
 | Path | What it does |

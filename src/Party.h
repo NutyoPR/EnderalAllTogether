@@ -20,6 +20,6 @@ namespace EAT::Party
     // Main menu, or a save about to load: forget partners' slowdowns, pending resets and travel.
     void OnGameUnloaded();
 
-    // Main thread, ~10 times per second: pending animation resets of other players, slowdowns whose end never came.
+    // Main thread, up to 60 times per second: pending animation resets of other players, slowdowns whose end never came.
     void Tick();
 }

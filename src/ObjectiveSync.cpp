@@ -25,7 +25,17 @@ namespace EAT::ObjectiveSync
 
         std::vector<RE::TESQuest*>                      g_quests;
         std::unordered_set<RE::FormID>                  g_watched;  // the same quests, for incoming messages
-        std::unordered_map<std::uint64_t, std::uint8_t> g_known;    // last state seen here
+        // Every watched objective with its last state seen here, polled up to 60 times a second: a flat list, no lookup
+        // per objective. Rebuilt for each loaded game, so no state leaks from another save. g_index finds an entry for
+        // incoming messages.
+        struct Watched
+        {
+            RE::TESQuest*          quest;
+            RE::BGSQuestObjective* objective;
+            std::uint8_t           last;
+        };
+        std::vector<Watched>                            g_objectives;
+        std::unordered_map<std::uint64_t, std::size_t>  g_index;
         std::unordered_map<std::uint64_t, std::uint8_t> g_pending;  // from the party, for quests not running here yet
         // When a party state was handed to Papyrus: until it has applied, the old state here isn't a change to report.
         std::unordered_map<std::uint64_t, std::chrono::steady_clock::time_point> g_fromParty;
@@ -90,7 +100,8 @@ namespace EAT::ObjectiveSync
                     pending = a_state;
                 return;
             }
-            g_known[key] = a_state;  // what the party sent is not a change made here: don't send it back
+            if (const auto it = g_index.find(key); it != g_index.end())
+                g_objectives[it->second].last = a_state;  // what the party sent is not a change made here: don't send it back
             g_fromParty[key] = std::chrono::steady_clock::now();
             ApplyNow(quest, a_index, a_state);
         }
@@ -125,43 +136,43 @@ namespace EAT::ObjectiveSync
 
     void OnGameUnloaded()
     {
-        g_known.clear();
+        g_objectives.clear();
+        g_index.clear();
         g_pending.clear();
         g_fromParty.clear();
     }
 
     void OnGameLoaded()
     {
-        g_known.clear();
+        g_objectives.clear();
+        g_index.clear();
         g_pending.clear();
         g_fromParty.clear();
         for (const auto quest : g_quests)
             for (const auto objective : quest->objectives)
-                if (objective)
-                    g_known[KeyOf(quest->GetFormID(), objective->index)] = objective->state.underlying();
+                if (objective) {
+                    g_index[KeyOf(quest->GetFormID(), objective->index)] = g_objectives.size();
+                    g_objectives.push_back({ quest, objective, objective->state.underlying() });
+                }
     }
 
     void Poll()
     {
         const bool share = Net::HasPeers();
-        for (const auto quest : g_quests) {
-            for (const auto objective : quest->objectives) {
-                if (!objective)
-                    continue;
-                const auto key = KeyOf(quest->GetFormID(), objective->index);
-                const std::uint8_t state = objective->state.underlying();
-                auto& known = g_known[key];
-                if (known == state)
-                    continue;
-                // A party update still on its way through Papyrus: don't take the old state for a change.
-                if (const auto from = g_fromParty.find(key);
-                    from != g_fromParty.end() && Rank(state) < Rank(known) && std::chrono::steady_clock::now() - from->second < kApplyGrace)
-                    continue;
-                const bool forward = Rank(state) > Rank(known);
-                known = state;
-                if (forward && share)
-                    Net::Queue(std::format("O|{:X}|{}|{}", quest->GetFormID(), objective->index, state));
-            }
+        const auto now = std::chrono::steady_clock::now();
+        for (auto& watched : g_objectives) {
+            const std::uint8_t state = watched.objective->state.underlying();
+            if (watched.last == state)
+                continue;
+            const auto key = KeyOf(watched.quest->GetFormID(), watched.objective->index);
+            // A party update still on its way through Papyrus: don't take the old state for a change.
+            if (const auto from = g_fromParty.find(key);
+                from != g_fromParty.end() && Rank(state) < Rank(watched.last) && now - from->second < kApplyGrace)
+                continue;
+            const bool forward = Rank(state) > Rank(watched.last);
+            watched.last = state;
+            if (forward && share)
+                Net::Queue(std::format("O|{:X}|{}|{}", watched.quest->GetFormID(), watched.objective->index, state));
         }
         // Party updates for quests that weren't running here yet (their start arrives through Skyrim Together).
         for (auto it = g_pending.begin(); it != g_pending.end();) {
@@ -172,7 +183,8 @@ namespace EAT::ObjectiveSync
                 it = g_pending.erase(it);
             } else if (quest->IsRunning()) {
                 if (Rank(it->second) > Rank(objective->state.underlying())) {
-                    g_known[it->first] = it->second;
+                    if (const auto known = g_index.find(it->first); known != g_index.end())
+                        g_objectives[known->second].last = it->second;
                     g_fromParty[it->first] = std::chrono::steady_clock::now();
                     ApplyNow(quest, index, it->second);
                 }

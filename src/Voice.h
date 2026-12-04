@@ -17,6 +17,6 @@ namespace EAT::Voice
     // Main menu, or a save about to load: stops the line playing and forgets the queue.
     void OnGameUnloaded();
 
-    // Main thread, ~10 times per second: plays queued lines one after another.
+    // Main thread, up to 60 times per second: plays queued lines one after another.
     void Tick();
 }

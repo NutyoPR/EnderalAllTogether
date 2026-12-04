@@ -1,8 +1,11 @@
 #include "Net.h"
 
+#include <algorithm>
+#include <chrono>
 #include <deque>
 #include <mutex>
 #include <set>
+#include <vector>
 
 #include "SkyrimTogether.h"
 
@@ -13,6 +16,13 @@ namespace EAT::Net
         constexpr const char* kChannel = "EnderalAllTogether.Sync";
         constexpr const char* kLeaderExport = "SkyrimTogetherGetPartyLeaderId";  // absol89 API-Together, optional
         constexpr std::size_t kMaxQueued = 512;                                  // drop the oldest beyond this
+        constexpr std::size_t kMaxInbox = 2048;                                  // received, not yet handled
+
+        // The server allows 20 plugin messages per second per player (burst 40), shared by every plugin on that game, and
+        // drops the rest silently. Ours: 12 per second, burst 20, the rest is left to the others. A message that doesn't
+        // fit waits in the queue instead of being dropped by the server.
+        constexpr double kTokensPerSecond = 12.0;
+        constexpr double kMaxTokens = 20.0;
 
         using GetPartyLeaderId = std::uint32_t (*)();
 
@@ -31,11 +41,41 @@ namespace EAT::Net
         std::set<std::uint32_t>       g_peers;
         std::deque<Outgoing>          g_urgent;
         std::deque<Outgoing>          g_bulk;
+        std::vector<Outgoing>         g_inbox;  // under g_lock; Outgoing::to holds the sender here
 
+        double                                g_tokens = kMaxTokens;  // game thread
+        std::chrono::steady_clock::time_point g_tokensAt{};
+
+        // Skyrim Together's thread: kept until the game thread handles it (DrainInbox).
         void OnMessage(std::uint32_t a_sender, const char* a_bytes, std::size_t a_length)
         {
-            if (g_onMessage && a_bytes && a_length)
-                g_onMessage(a_sender, std::string(a_bytes, a_length));
+            if (!a_bytes || !a_length)
+                return;
+            std::scoped_lock l(g_lock);
+            if (g_inbox.size() < kMaxInbox)
+                g_inbox.push_back({ a_sender, std::string(a_bytes, a_length) });
+        }
+
+        void Refill()
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (g_tokensAt != std::chrono::steady_clock::time_point{})
+                g_tokens = (std::min)(kMaxTokens, g_tokens + std::chrono::duration<double>(now - g_tokensAt).count() * kTokensPerSecond);
+            g_tokensAt = now;
+        }
+
+        // Moves messages for a_to from the front of a_queue into a_packet while they fit. Under g_lock.
+        void Fill(std::string& a_packet, std::deque<Outgoing>& a_queue, std::uint32_t a_to)
+        {
+            while (!a_queue.empty() && a_queue.front().to == a_to) {
+                const auto& next = a_queue.front().bytes;
+                if (!a_packet.empty() && a_packet.size() + 1 + next.size() > SkyrimTogether::kMaxMessageSize)
+                    break;
+                if (!a_packet.empty())
+                    a_packet += kSeparator;
+                a_packet += next;
+                a_queue.pop_front();
+            }
         }
 
         void OnPartyChanged(std::uint32_t a_player, bool a_joined)
@@ -90,6 +130,10 @@ namespace EAT::Net
     {
         if (!IsConnected() || a_message.empty() || a_message.size() > SkyrimTogether::kMaxMessageSize)
             return;
+        if (a_message.find(kSeparator) != std::string::npos) {
+            SKSE::log::warn("message contains the packing separator, not sent: {}", a_message.substr(0, 40));
+            return;
+        }
         std::scoped_lock l(g_lock);
         auto& queue = a_bulk ? g_bulk : g_urgent;
         if (a_message == "R")  // one pending state request is enough
@@ -114,23 +158,53 @@ namespace EAT::Net
         g_bulk.clear();
     }
 
+    void DrainInbox()
+    {
+        std::vector<Outgoing> inbox;
+        {
+            std::scoped_lock l(g_lock);
+            inbox.swap(g_inbox);
+        }
+        if (!g_onMessage)
+            return;
+        for (const auto& packet : inbox) {
+            // One packet carries several messages, in the order they were queued.
+            for (std::size_t pos = 0; pos <= packet.bytes.size();) {
+                const auto end = (std::min)(packet.bytes.find(kSeparator, pos), packet.bytes.size());
+                if (end > pos)
+                    g_onMessage(packet.to, packet.bytes.substr(pos, end - pos));
+                pos = end + 1;
+            }
+        }
+    }
+
     void Pump()
     {
         if (!IsConnected())
             return;
-        Outgoing next;
+        Refill();
+        if (g_tokens < 1.0)
+            return;  // the queue waits: the server would drop it
+        std::uint32_t to = 0;
+        std::string   packet;
         {
             std::scoped_lock l(g_lock);
-            auto& queue = !g_urgent.empty() ? g_urgent : g_bulk;
-            if (queue.empty())
+            if (!g_urgent.empty()) {
+                to = g_urgent.front().to;
+                Fill(packet, g_urgent, to);
+            } else if (!g_bulk.empty()) {
+                to = g_bulk.front().to;
+            } else {
                 return;
-            next = std::move(queue.front());
-            queue.pop_front();
+            }
+            Fill(packet, g_bulk, to);  // bulk only fills what's left
         }
-        const auto result = next.to ? g_api->SendTo(g_channel, next.to, next.bytes.data(), next.bytes.size()) :
-                                      g_api->Send(g_channel, next.bytes.data(), next.bytes.size());
+        if (packet.empty())
+            return;
+        g_tokens -= 1.0;
+        const auto result = to ? g_api->SendTo(g_channel, to, packet.data(), packet.size()) : g_api->Send(g_channel, packet.data(), packet.size());
         if (result == SkyrimTogether::SendResult::kTooLarge || result == SkyrimTogether::SendResult::kBadChannel)
-            SKSE::log::warn("message rejected ({}): {}", static_cast<int>(result), next.bytes.substr(0, 40));
+            SKSE::log::warn("message rejected ({}): {}", static_cast<int>(result), packet.substr(0, 40));
     }
 
     bool InParty()

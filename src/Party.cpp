@@ -47,6 +47,18 @@ namespace EAT::Party
         std::int64_t           g_arriveUntil = 0;  // main thread
         constexpr std::int64_t kArriveMs = 5000;
 
+        // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
+        // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
+        // arrives would never see the victim turn. Form IDs only; dropped when the original time runs out.
+        struct PendingFrenzy
+        {
+            RE::FormID   victim;
+            RE::FormID   target;  // 0: whoever it fights
+            float        mult;
+            std::int64_t endMs;
+        };
+        std::vector<PendingFrenzy> g_frenzies;  // main thread
+
         std::int64_t NowMs()
         {
             using namespace std::chrono;
@@ -228,6 +240,35 @@ namespace EAT::Party
             }
             const RE::FormID target = a_target && (a_target->GetFormID() >> 24) != 0xFF ? a_target->GetFormID() : 0;
             Net::Queue(std::format("B|{:X}|{:X}|{}|{}", a_victim->GetFormID(), target, a_damageMult, a_seconds));
+        }
+
+        bool ReadyForFrenzy(RE::Actor* a_actor, bool a_needsProcess)
+        {
+            if (!a_actor || !a_actor->Is3DLoaded() || a_actor->IsDead())
+                return false;
+            if (!a_needsProcess)
+                return true;
+            const auto process = a_actor->GetActorRuntimeData().currentProcess;
+            return process && process->InHighProcess();
+        }
+
+        // Applies every pending frenzy whose actors are ready here, each once, for the time it has left.
+        void ApplyFrenzies()
+        {
+            const auto now = NowMs();
+            std::erase_if(g_frenzies, [now](const PendingFrenzy& a_frenzy) {
+                if (now >= a_frenzy.endMs)
+                    return true;
+                const auto victim = RE::TESForm::LookupByID<RE::Actor>(a_frenzy.victim);
+                const auto target = a_frenzy.target ? RE::TESForm::LookupByID<RE::Actor>(a_frenzy.target) : nullptr;
+                if (!ReadyForFrenzy(victim, true) || (a_frenzy.target && !ReadyForFrenzy(target, false)))
+                    return false;
+                const auto seconds = static_cast<std::int32_t>((a_frenzy.endMs - now + 999) / 1000);
+                SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, a_frenzy.target, seconds);
+                CallScript("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target),
+                                                    static_cast<float>(a_frenzy.mult), static_cast<std::int32_t>(seconds)));
+                return true;
+            });
         }
 
         void SlowTimeHere(bool a_start)
@@ -430,6 +471,7 @@ namespace EAT::Party
         g_slowedByParty = false;
         g_mountResets.clear();
         g_arriveUntil = 0;
+        g_frenzies.clear();
     }
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
@@ -453,13 +495,11 @@ namespace EAT::Party
             if (parts.size() != 4 || !parse(parts[0], victimId, 16) || !parse(parts[1], targetId, 16) || !parse(parts[2], mult) ||
                 !parse(parts[3], seconds))
                 return;
-            const auto victim = RE::TESForm::LookupByID<RE::Actor>(victimId);
-            const auto target = targetId ? RE::TESForm::LookupByID<RE::Actor>(targetId) : nullptr;
-            if (!victim)
+            if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
                 return;
-            SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", victimId, targetId, seconds);
-            CallScript("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target),
-                                                static_cast<float>(mult), static_cast<std::int32_t>(seconds)));
+            std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
+            g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
+            ApplyFrenzies();  // right away when everything is here
         } else if (a_message.starts_with("E|1|")) {
             std::int64_t ms = 0;
             const auto   text = std::string_view(a_message).substr(4);
@@ -515,6 +555,12 @@ namespace EAT::Party
 
     void Tick()
     {
+        if (!g_frenzies.empty()) {
+            if (Net::HasPeers())
+                ApplyFrenzies();
+            else
+                g_frenzies.clear();  // left the party
+        }
         const auto now = NowMs();
         if (!g_slowTimeBy.empty() && std::erase_if(g_slowTimeBy, [now](const auto& a_entry) { return now > a_entry.second; }) &&
             g_slowTimeBy.empty()) {

@@ -122,7 +122,7 @@ bIgnoreMemoryLimit = false
   phase kills him on every game (no more corpse running around).
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
 - Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
-  on that game too (its explosion still happens once). Eldritch Blood and Ghostwalk never mark your partner.
+  on that game too (its explosion still happens once), also when that player arrives later, for the time it has left. Eldritch Blood and Ghostwalk never mark your partner.
 - Icecaps: each one eaten raises everyone's carry weight by 1, once (two players eating at the same moment both
   count; a reload never counts one twice). Mining next to a partner no longer spams errors.
 - Everyone rides their own mount: in co-op the horse flute brings your personal Whirlwind, horse or Father's Shadow,

@@ -17,9 +17,10 @@ namespace EAT::Party
     // Blood) from another player.
     void Apply(std::uint32_t a_sender, const std::string& a_message);
 
-    // Main menu, or a save about to load: forget partners' slowdowns, pending resets and travel.
+    // Main menu, or a save about to load: forget partners' slowdowns, pending resets, travel and frenzies.
     void OnGameUnloaded();
 
-    // Main thread, up to 60 times per second: pending animation resets of other players, slowdowns whose end never came.
+    // Main thread, up to 60 times per second: partners' frenzies waiting for their victim to load here, pending
+    // animation resets of other players, slowdowns whose end never came.
     void Tick();
 }

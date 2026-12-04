@@ -21,21 +21,10 @@ namespace EAT
         SyncMode         mode;
     };
 
-    inline constexpr std::array<SyncEntry, 140> kSyncList{ {
-        // Relationships
+    inline constexpr std::array<SyncEntry, 128> kSyncList{ {
+        // Relationships. Companions' sympathy and flirt counters aren't synced: the party makes choices together and
+        // the leader picks them; every game still shows "<name> approves/dislikes" (Party, ShareSympathy).
         { "_00E_FS_NQR_RhalataMistrust", SyncMode::kRelationship },  // Rhalata's mistrust (relationship-like)
-        { "CaliaFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "DijaamFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "JesparFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "SympathyCalia", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyDijaam", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyEsme", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyJespar", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyMaelGroschenfuerst", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyRyneus", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyTharael", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyYuslan", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "TharaelFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
         // Quest counters
         { "_00E_Ark_NQ_Kor_NotesFound", SyncMode::kCounter },  // notes found
         { "_00E_FS_MysticalSymbolsGlobalCollected", SyncMode::kCounter },  // mystical symbols collected

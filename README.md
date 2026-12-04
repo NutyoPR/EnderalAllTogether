@@ -110,10 +110,10 @@ doesn't look, and some of its scripts assume there is only one player. Enderal A
   the same position for everyone, whoever pulls the lever, also for a partner who arrives later (only the rider's
   controls are locked).
 
-**Sync plugin** (140 of Enderal's global variables)
-- Relationships: Jespar's, Calia's and everyone else's sympathy, flirts and romance follow every player's choices
-  (everyone sees the "approves / dislikes" message),
-  so the endings and romance checks see the same values on every machine.
+**Sync plugin** (128 of Enderal's global variables)
+- Relationships: the party makes its choices together and the leader picks them. Companions' sympathy and flirts
+  aren't synced, but everyone sees the "approves / dislikes" message. If a member talks to a companion alone, or
+  leadership moves to the other save, the values can differ: accepted.
 - Quest objectives: every objective shown, completed or failed in one player's journal appears in everyone's, whatever
   script set it (Skyrim Together only shares quest stages). Personal system quests like arcane fever stay personal.
 - Quest counters: artifacts, black stones, clues, pages and more count for the whole party, so collection quests
@@ -124,8 +124,8 @@ Not synced on purpose: personal progress (levels, talent points, learning points
 runtime switches and puzzles in progress. The full sorted list with reasons is in the source (`src/SyncList.h`).
 
 ## How the sync works
-- Relationships and counters share the *difference* ("Jespar +5"), so both players' choices count and nothing is
-  counted twice; boss-kill counters keep the higher value, since a boss death can count on both machines.
+- Counters share the *difference* ("+1 page"), so both players' finds count and nothing is counted twice; boss-kill
+  counters keep the higher value, since a boss death can count on both machines.
 - Story flags share the new value.
 - The reference is the Skyrim Together party leader (on builds that report it, otherwise the lowest player ID). It
   brings joining players up to date and sends a check-up every 30 seconds, so a lost message can't leave the games

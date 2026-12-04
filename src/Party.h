@@ -9,7 +9,7 @@ namespace EAT::Party
 {
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm);
 
-    // Reads the unstuck key from EnderalAllTogether.ini and starts listening for it (data loaded).
+    // Reads the unstuck key (and the [Debug] bench keys) from EnderalAllTogether.ini and starts listening (data loaded).
     void InstallInput();
 
     // Main thread: "X|release", "T|<destination form ID>", "Y|<actor form ID>|<change>", "W|mount" or

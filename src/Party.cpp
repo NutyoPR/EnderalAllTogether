@@ -25,6 +25,12 @@ namespace EAT::Party
         std::int64_t              g_surrenderUntil = 0;  // a second press can't pay before the first payment applied
         std::vector<std::int64_t> g_mountResets;         // main thread: when to reset the other players' animations
 
+        // [Debug] keys for the EATBench benchmark script (tools/BENCH.md): 0 = off.
+        std::uint32_t g_benchRunKey = 0;
+        std::uint32_t g_benchPingKey = 0;
+        std::uint32_t g_benchListenKey = 0;
+        std::uint32_t g_benchBurstKey = 0;
+
         // After a Myrad flight the leader lands well after the others arrive, so the reset is repeated a few times.
         constexpr std::int64_t kMountResetDelaysMs[] = { 500, 3000, 8000, 15000 };
 
@@ -229,27 +235,56 @@ namespace EAT::Party
             SKSE::log::info("unstuck: surrendering to {} guard faction(s)", owed.size());
         }
 
-        // ---- unstuck key ----
-        void LoadKey()
+        // ---- keys ----
+        // Reads every "name=value" line of the ini (sections are only for people reading it).
+        void LoadKeys()
         {
             const auto trim = [](std::string_view a_s) {
                 const auto b = a_s.find_first_not_of(" \t\r");
                 const auto e = a_s.find_last_not_of(" \t\r");
                 return b == std::string_view::npos ? std::string_view{} : a_s.substr(b, e - b + 1);
             };
+            const std::pair<std::string_view, std::uint32_t*> keys[] = {
+                { "iUnstuckKey", &g_unstuckKey },
+                { "iBenchRunKey", &g_benchRunKey },
+                { "iBenchPingKey", &g_benchPingKey },
+                { "iBenchListenKey", &g_benchListenKey },
+                { "iBenchBurstKey", &g_benchBurstKey },
+            };
             std::ifstream ini(kIniPath);
             std::string   line;
             while (std::getline(ini, line)) {
                 const auto eq = line.find('=');
-                if (eq == std::string::npos || trim(std::string_view(line).substr(0, eq)) != "iUnstuckKey")
+                if (eq == std::string::npos)
                     continue;
-                const auto    value = trim(std::string_view(line).substr(eq + 1));
-                std::uint32_t key = 0;
-                const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), key);
-                if (error == std::errc{} && key > 0 && key < 256)
-                    g_unstuckKey = key;
+                const auto name = trim(std::string_view(line).substr(0, eq));
+                const auto value = trim(std::string_view(line).substr(eq + 1));
+                for (const auto& [keyName, target] : keys) {
+                    if (name != keyName)
+                        continue;
+                    std::uint32_t key = 0;
+                    const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), key);
+                    if (error == std::errc{} && key < 256 && (key > 0 || target != &g_unstuckKey))
+                        *target = key;
+                }
             }
             SKSE::log::info("unstuck key: {}", g_unstuckKey);
+            if (g_benchRunKey || g_benchPingKey || g_benchListenKey || g_benchBurstKey)
+                SKSE::log::info("bench keys: run {}, ping {}, listen {}, burst {}", g_benchRunKey, g_benchPingKey, g_benchListenKey, g_benchBurstKey);
+        }
+
+        // Calls a global function of the EATBench debug script (not part of the mod's normal install). A missing script
+        // only logs an error in the Papyrus log.
+        void RunBench(const char* a_function, RE::BSScript::IFunctionArguments* a_args)
+        {
+            SKSE::log::info("bench key: EATBench.{}", a_function);
+            const auto vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) {
+                delete a_args;
+                return;
+            }
+            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback;
+            vm->DispatchStaticCall("EATBench", a_function, a_args, callback);
         }
 
         // Only while the game itself has your input: any menu, text field or chat window takes it.
@@ -276,11 +311,26 @@ namespace EAT::Party
             {
                 for (auto event = a_event ? *a_event : nullptr; event; event = event->next) {
                     const auto button = event->AsButtonEvent();
-                    if (!button || !button->IsDown() || button->GetDevice() != RE::INPUT_DEVICE::kKeyboard ||
-                        button->GetIDCode() != g_unstuckKey)
+                    if (!button || !button->IsDown() || button->GetDevice() != RE::INPUT_DEVICE::kKeyboard)
+                        continue;
+                    const auto key = button->GetIDCode();
+                    if (key == 0)
+                        continue;
+                    if (key != g_unstuckKey && key != g_benchRunKey && key != g_benchPingKey && key != g_benchListenKey && key != g_benchBurstKey)
                         continue;
                     if (!GlobalSync::InGame() || !InGameplay())  // menus, chat, console, main menu, loading
                         continue;
+                    if (key != g_unstuckKey) {
+                        if (key == g_benchRunKey)
+                            RunBench("Run", RE::MakeFunctionArguments(static_cast<std::int32_t>(2000)));
+                        else if (key == g_benchPingKey)
+                            RunBench("Ping", RE::MakeFunctionArguments(static_cast<std::int32_t>(50)));
+                        else if (key == g_benchListenKey)
+                            RunBench("Listen", RE::MakeFunctionArguments(300.0f));
+                        else if (key == g_benchBurstKey)
+                            RunBench("Burst", RE::MakeFunctionArguments(static_cast<std::int32_t>(10)));
+                        continue;
+                    }
                     SKSE::log::info("unstuck key pressed");
                     RunRelease("Unstuck");
                     ClearMusic();
@@ -313,7 +363,7 @@ namespace EAT::Party
 
     void InstallInput()
     {
-        LoadKey();
+        LoadKeys();
         if (const auto input = RE::BSInputDeviceManager::GetSingleton())
             input->AddEventSink(InputSink::Get());
     }

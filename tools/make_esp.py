@@ -44,6 +44,8 @@ GOLD = bytes([255, 196, 92])  # light colour (r, g, b)
 # no hit shader (it flickered) and no hit art (Restoration's swirl stacked into a white ball over the target).
 # _00E_VisionControl plays that glow and swirl once per channel instead.
 NO_IMPACT = 0x03000805
+# Restoration's heal swirl is an art object (HealTargetFX), which Papyrus can only play through a visual effect: ours.
+HEAL_SWIRL_ART, HEAL_SWIRL = 0x0003F1B4, 0x03000815
 # Where the beam lands: a small golden flash, Calia's own beam impact (DA09LightBeamImpact01.nif), as the projectile's
 # explosion (Skyrim's own beams do the same; impact sets only show on walls and floors, not on actors). Each hit
 # leaves one, so sweeping the beam leaves a short fading trail. Copied from the Labyrinthian beam's impact explosion:
@@ -547,8 +549,11 @@ def main():
         channel_effects_list(subs)
         spells.append(record("SPEL", fid, flags, subs))
 
-    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + 11
-    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x815)],
+    # VisualEffect DATA: art object, effect shader, flags (none: no facing the target, no camera attach)
+    visuals = [record("RFCT", HEAL_SWIRL, 0, [["EDID", b"_EAT_HealSwirlVFX\0"], ["DATA", struct.pack("<III", HEAL_SWIRL_ART, 0, 0)]])]
+
+    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 12
+    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x816)],
               ["CNAM", b"Enderal AllTogether\0"],
               ["SNAM", b"Co-op: Second Breath and the Staff of Healing are channeled golden beams; abilities don't slow time on one game only\0"]]
     for master in MASTERS:
@@ -559,7 +564,8 @@ def main():
         # Bethesda's group order. Spells and enchantments look up their effects while they load, so MGEF must come
         # first: with SPEL ahead of it Second Breath lost every effect ("No effects found") and crashed on cast.
         f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
-                group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages))
+                group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages) +
+                group("RFCT", visuals))
     print(f"wrote {os.path.normpath(out)}: {len(effects)} effects, {len(enchantments)} enchantment, {len(spells)} spells, "
           f"{len(projectiles)} projectile, {len(perks)} perks")
 

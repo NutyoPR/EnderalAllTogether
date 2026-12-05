@@ -95,16 +95,20 @@ bIgnoreMemoryLimit = false
 - When a scene lets go of the player on one game (fade back, controls back, a vision ending), the partner's game does
   too: no more being left blind or frozen. Covers every vision (Penta's house and the main quest) and the MQ03 bench.
 - Scenes that place NPCs do it on one game only (Meldor in The Voice from the Water), so they don't freeze in place.
-- Story teleports take the party along (the campfire with Esme, the scene with the father in NQR03).
-- Myrad travel takes the party along: the partner fades out and arrives with you. The flight itself plays on the
-  party leader's game, which runs the Myrad; other players fade straight to the destination. When the leader lands,
+- Story teleports take the party along, at the same moment (the campfire with Esme, the scene with the father in NQR03).
+- Myrad travel takes the party along: the partner arrives with you, their game loading the destination at the same
+  moment as yours (the plugin moves them right away, no script round trip; in a menu, a conversation or furniture they
+  follow as soon as they leave it, within 30 seconds). The flight itself plays on the
+  party leader's game, which runs the Myrad; other players go straight to the destination. When the leader lands,
   the others' games end the flight animation on their copy of the leader too (it used to keep flying off).
-- The signposts in Ark take the party along, like Myrad travel.
+- The signposts in Ark take the party along, like Myrad travel, wherever the partner is: when the destination marker
+  isn't loaded on their game (another cell or an interior), they go to its cell and position instead.
 - Unstuck key (End, set in `SKSE/Plugins/EnderalAllTogether.ini`): if any scene still leaves you stuck, press it. It also
   ends music a broken sequence left playing (combat music that never stops), which otherwise survives reloading.
   Pressed in a fight with guards over a bounty, it surrenders for you: the bounty is paid if you can afford it and
   the guards stand down, for when they won't talk to you (stolen items stay with you).
-  It also clears a leftover vision slowdown, invisibility or ghost mode, puts other players stuck in an animation on
+  It also clears a leftover vision slowdown, invisibility or ghost mode, fades the game back in when a fade got stuck
+  (Skyrim Together's death fade), puts other players stuck in an animation on
   your game back to normal, and only works in gameplay (not in menus or chat).
 - Books and notes wait until you close them, as in vanilla: no ambushes, scenes or dialogue starting while you read
   (Yero's journal, the Butcher of Ark note and 30 more). Voiced letters still narrate while you read.
@@ -124,6 +128,8 @@ bIgnoreMemoryLimit = false
 - Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
 - Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
   on that game too (its explosion still happens once), also when that player arrives later, for the time it has left. Eldritch Blood and Ghostwalk never mark your partner.
+- Kill moves stay off in a party. Skyrim Together turns them off when it connects, but loading a save in a party
+  brought them back (the setting is saved with the game), and a kill move breaks the other players' copies of both actors.
 - Icecaps: each one eaten raises everyone's carry weight by 1, once (two players eating at the same moment both
   count; a reload never counts one twice). Mining next to a partner no longer spams errors.
 - Everyone rides their own mount: in co-op the horse flute brings your personal Whirlwind, horse or Father's Shadow,

@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <cmath>
 #include <chrono>
 #include <format>
 #include <map>
+#include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "GlobalSync.h"
@@ -31,11 +34,6 @@ namespace EAT::Party
         constexpr std::int64_t kSlowTimeGraceMs = 3000;
         constexpr std::int64_t kMaxSlowTimeMs = 60000;
 
-        // A partner's travel brings this player along behind a fade (ArriveAt). Two at once (both players travelling, or a
-        // retried message) would overlap the fades: one at a time.
-        // ArriveAt can wait up to 30 s for a menu or a ride to end: the guard covers that and ArriveDone lifts it early.
-        std::atomic<std::int64_t> g_arriveUntil{ 0 };
-        constexpr std::int64_t    kArriveMs = 40000;
 
         // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
         // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
@@ -49,7 +47,32 @@ namespace EAT::Party
         };
         std::vector<PendingFrenzy> g_frenzies;  // main thread
 
-        bool g_playerWasDead = false;  // main thread: last tick's IsDead() of the player
+        // The player went down: dead, or bleeding out (Skyrim Together's death: it brings the player back from a bleedout
+        // instead of a real death, and Enderal's Well of Life ends one early). Main thread.
+        bool g_playerWasDown = false;
+
+        // Skyrim Together turns kill moves off (the KillMove global) once, when it connects. The global is saved, so a save
+        // loaded in a party brings its own value back (1): kill moves played again and broke the other games' copies.
+        constexpr RE::FormID kKillMoveGlobal = 0x00100F19;
+        bool g_loggedKillMove = false;  // main thread: logged once per loaded game
+
+        // A partner's travel this player follows (ShareTravel on their game): moved here, from the plugin, as soon as this
+        // player is free (not in a menu, a conversation, furniture or on a horse), so both games load the destination at
+        // the same time. The marker when this game has it loaded; otherwise its cell, worldspace and position (Ark's
+        // signposts point at markers that only exist on a game whose player is near them). A newer trip replaces an older
+        // one still waiting. Main thread.
+        struct Arrival
+        {
+            RE::FormID    marker = 0;
+            RE::FormID    cell = 0;   // interior cell (exterior cells are found from the worldspace and position)
+            RE::FormID    world = 0;  // 0: interior
+            RE::NiPoint3  position;
+            float         angleZ = 0.0f;
+            bool          hasPlace = false;
+            std::int64_t  untilMs = 0;  // still busy then: this player stays
+        };
+        std::optional<Arrival> g_arrival;
+        constexpr std::int64_t kArriveWaitMs = 30000;
 
         std::int64_t NowMs()
         {
@@ -125,11 +148,21 @@ namespace EAT::Party
             Net::Queue("X|release");
         }
 
+        // T|<marker>|<cell>|<worldspace>|<x>|<y>|<z>|<angle z>: the marker for the games that have it loaded, the place for
+        // the others (Ark's signposts point at markers that only exist on a game whose player is near them).
         void ShareTravel(RE::StaticFunctionTag*, RE::TESObjectREFR* a_destination)
         {
-            if (a_destination)
-                Net::Queue(std::format("T|{:X}", a_destination->GetFormID()));
+            if (!a_destination || !Net::HasPeersSnapshot())  // alone: nobody to follow
+                return;
+            const auto cell = a_destination->GetParentCell();
+            const auto world = a_destination->GetWorldspace();
+            const auto& pos = a_destination->GetPosition();
+            SKSE::log::info("travelled to {:X} (cell {:X}, worldspace {:X}): the party follows", a_destination->GetFormID(),
+                cell ? cell->GetFormID() : 0, world ? world->GetFormID() : 0);
+            Net::Queue(std::format("T|{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", a_destination->GetFormID(), cell ? cell->GetFormID() : 0,
+                world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
         }
+
 
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
         void ShareMountReset(RE::StaticFunctionTag*)
@@ -152,11 +185,6 @@ namespace EAT::Party
             return g_slowedByParty;
         }
 
-        // ArriveAt (EnderalAllTogether.psc) is over, however it ended: the next trip may bring this player along again.
-        void ArriveDone(RE::StaticFunctionTag*)
-        {
-            g_arriveUntil = 0;
-        }
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
         {
@@ -263,6 +291,74 @@ namespace EAT::Party
                 Papyrus::Call("PayBounty", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
             SKSE::log::info("unstuck: surrendering to {} guard faction(s)", owed.size());
         }
+
+        // Moves this player to g_arrival once they're free (see Arrival). Main thread.
+        void TryArrive()
+        {
+            if (!g_arrival)
+                return;
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            const auto ui = RE::UI::GetSingleton();
+            if (!player || !ui)
+                return;
+            // Skyrim Together unpauses the inventory, container, magic and other menus (GameIsPaused is false then): name
+            // them. A loading screen or the main menu: wait for the game to be in the world again.
+            static constexpr std::string_view kBusyMenus[] = { "Loading Menu", "Main Menu", "Dialogue Menu", "TweenMenu", "MagicMenu",
+                "StatsMenu", "InventoryMenu", "MessageBoxMenu", "ContainerMenu", "FavoritesMenu", "Tutorial Menu", "Console", "BarterMenu",
+                "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu" };
+            const auto state = player->AsActorState();
+            const bool busy = ui->GameIsPaused() ||
+                              std::ranges::any_of(kBusyMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); }) ||
+                              player->IsOnMount() || (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) ||
+                              player->IsDead() || (state && state->IsBleedingOut());  // down: follow once back up
+            if (busy) {
+                if (NowMs() > g_arrival->untilMs) {
+                    SKSE::log::info("partner's travel to {:X}: still in a menu, a conversation, furniture, on a horse or down after 30 s, staying",
+                        g_arrival->marker);
+                    g_arrival.reset();
+                }
+                return;
+            }
+            const auto arrival = *std::exchange(g_arrival, std::nullopt);
+            if (const auto controls = RE::ControlMap::GetSingleton();
+                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
+                SKSE::log::info("partner's travel to {:X}: a scene or meditation took this player meanwhile, staying", arrival.marker);
+                return;
+            }
+            if (const auto marker = RE::TESForm::LookupByID<RE::TESObjectREFR>(arrival.marker)) {
+                SKSE::log::info("partner travelled: following to {:X}", arrival.marker);
+                player->MoveTo(marker);
+                return;
+            }
+            if (!arrival.hasPlace) {
+                SKSE::log::warn("partner travelled to {:X}, which isn't loaded here, and sent no place to go instead: staying", arrival.marker);
+                return;
+            }
+            RE::TESObjectCELL* cell = nullptr;
+            RE::TESWorldSpace* world = nullptr;
+            if (arrival.world) {
+                world = RE::TESForm::LookupByID<RE::TESWorldSpace>(arrival.world);
+                // Exterior cells are made when they're needed: the one under the position, from the worldspace's grid.
+                if (world)
+                    cell = world->LoadCell(static_cast<std::int16_t>(std::floor(arrival.position.x / 4096.0f)),
+                        static_cast<std::int16_t>(std::floor(arrival.position.y / 4096.0f)));
+            } else {
+                cell = RE::TESForm::LookupByID<RE::TESObjectCELL>(arrival.cell);
+            }
+            if (!cell) {
+                SKSE::log::warn("partner travelled to {:X}: neither it nor its cell {:X} (worldspace {:X}) is here, staying", arrival.marker,
+                    arrival.cell, arrival.world);
+                return;
+            }
+            SKSE::log::info("partner travelled to {:X}, not loaded here: following to cell {:X} at ({:.0f}, {:.0f}, {:.0f})", arrival.marker,
+                cell->GetFormID(), arrival.position.x, arrival.position.y, arrival.position.z);
+            // TESObjectREFR::MoveTo_Impl (private in CommonLib): what Papyrus MoveTo ends in. The player's own handle as the
+            // target, as CommonLib's MoveToNearestNavmeshLocation does.
+            using MoveTo_t = void (*)(RE::TESObjectREFR*, const RE::ObjectRefHandle&, RE::TESObjectCELL*, RE::TESWorldSpace*, const RE::NiPoint3&,
+                const RE::NiPoint3&);
+            static REL::Relocation<MoveTo_t> moveTo{ RELOCATION_ID(56227, 56626) };
+            moveTo(player, player->CreateRefHandle(), cell, world, arrival.position, RE::NiPoint3(0.0f, 0.0f, arrival.angleZ));
+        }
     }
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
@@ -280,7 +376,6 @@ namespace EAT::Party
         a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
-        a_vm->RegisterFunction("ArriveDone", kScript, ArriveDone, kFast);
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
         return true;
     }
@@ -307,9 +402,10 @@ namespace EAT::Party
         g_slowTimeBy.clear();
         g_slowedByParty = false;
         g_mountResets.clear();
-        g_arriveUntil = 0;
         g_frenzies.clear();
-        g_playerWasDead = false;
+        g_playerWasDown = false;
+        g_loggedKillMove = false;
+        g_arrival.reset();
     }
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
@@ -376,34 +472,66 @@ namespace EAT::Party
             if (const auto actor = RE::TESForm::LookupByID<RE::Actor>(id))
                 Papyrus::Call("ShowSympathy", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor), static_cast<std::int32_t>(change)));
         } else if (a_message.starts_with("T|")) {
-            RE::FormID     id = 0;
-            const auto     text = std::string_view(a_message).substr(2);
-            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), id, 16);
-            if (error != std::errc{} || end != text.data() + text.size())
+            // T|marker, or T|marker|cell|worldspace|x|y|z|angle z (ShareTravel)
+            std::vector<std::string_view> parts;
+            for (std::string_view rest = std::string_view(a_message).substr(2);;) {
+                const auto bar = rest.find('|');
+                parts.push_back(rest.substr(0, bar));
+                if (bar == std::string_view::npos)
+                    break;
+                rest.remove_prefix(bar + 1);
+            }
+            const auto hex = [](std::string_view a_text, RE::FormID& a_out) {
+                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out, 16);
+                return error == std::errc{} && end == a_text.data() + a_text.size();
+            };
+            const auto number = [](std::string_view a_text, float& a_out) {
+                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out);
+                return error == std::errc{} && end == a_text.data() + a_text.size();
+            };
+            Arrival arrival;
+            if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
                 return;
-            if (const auto now = NowMs(); now < g_arriveUntil) {
-                SKSE::log::info("partner travelled to {:X} while this game is still arriving elsewhere: staying", id);
+            arrival.hasPlace = parts.size() == 7 && hex(parts[1], arrival.cell) && hex(parts[2], arrival.world) &&
+                               number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
+                               number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
+            // Not while a scene or meditation holds this player (controls off): being pulled out would break it.
+            if (const auto controls = RE::ControlMap::GetSingleton();
+                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
+                SKSE::log::info("partner travelled to {:X}, but this player is in a scene (controls off): staying", arrival.marker);
                 return;
             }
-            if (const auto destination = RE::TESForm::LookupByID<RE::TESObjectREFR>(id)) {
-                g_arriveUntil = NowMs() + kArriveMs;
-                SKSE::log::info("partner travelled: following to {:X}", id);
-                Papyrus::Call("ArriveAt", RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(destination)));
-            }
+            arrival.untilMs = NowMs() + kArriveWaitMs;
+            if (g_arrival)
+                SKSE::log::info("partner travelled again before this player could follow: going to the newer place");
+            g_arrival = arrival;
+            TryArrive();  // usually right away, in this frame
         }
     }
 
     void Tick()
     {
-        // Skyrim Together brings a dead player back instead of loading a save, and effects such as the Overwhelming
-        // Arcane Fever screen don't survive that: Papyrus puts them back.
+        TryArrive();  // a partner's travel waiting for this player to leave a menu or furniture
+        // Skyrim Together brings a downed player back from a bleedout instead of loading a save (the player is never
+        // really dead), and effects such as the Overwhelming Arcane Fever screen don't survive that: Papyrus puts them back.
         if (const auto player = RE::PlayerCharacter::GetSingleton()) {
-            const bool dead = player->IsDead();
-            if (g_playerWasDead && !dead) {
-                SKSE::log::info("player came back to life");
+            const auto state = player->AsActorState();
+            const bool down = player->IsDead() || (state && state->IsBleedingOut());
+            if (down && !g_playerWasDown)
+                SKSE::log::info("player went down");
+            if (g_playerWasDown && !down) {
+                SKSE::log::info("player is back up");
                 Papyrus::Call("Respawned", RE::MakeFunctionArguments());
             }
-            g_playerWasDead = dead;
+            g_playerWasDown = down;
+        }
+        // In a party kill moves stay off, whatever a loaded save or a script put back (see kKillMoveGlobal).
+        if (Net::HasPeers()) {
+            if (const auto killMove = RE::TESForm::LookupByID<RE::TESGlobal>(kKillMoveGlobal); killMove && killMove->value != 0.0f) {
+                if (!std::exchange(g_loggedKillMove, true))
+                    SKSE::log::info("kill moves were on ({}) in a party: turned off again", killMove->value);
+                killMove->value = 0.0f;
+            }
         }
         if (!g_frenzies.empty()) {
             if (Net::HasPeers())

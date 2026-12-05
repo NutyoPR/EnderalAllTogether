@@ -51,6 +51,10 @@ namespace EAT::Net
     // the party changes, so scripts never call into Skyrim Together from their own thread.
     void RefreshReference();
     bool IsReferenceSnapshot();
+    // HasPeers() for script threads: refreshed on the main thread every frame (RefreshPeers), never from Skyrim Together's
+    // own thread (a join reported before IsInParty turns true would clear the peers there).
+    void RefreshPeers();
+    bool HasPeersSnapshot();
 
     // The leader's player ID, 0 when unknown (no party, or an executable without the export).
     std::uint32_t LeaderId();

@@ -49,6 +49,7 @@ namespace EAT::Net
         // IsReference() as last computed on the main thread or in a party callback: script threads read this instead of
         // asking Skyrim Together themselves.
         std::atomic<bool> g_referenceSnapshot{ true };
+        std::atomic<bool> g_peersSnapshot{ false };
 
         double                                g_tokens = kMaxTokens;  // game thread
         std::chrono::steady_clock::time_point g_tokensAt{};
@@ -259,8 +260,18 @@ namespace EAT::Net
         g_referenceSnapshot = IsReference();
     }
 
+    void RefreshPeers()
+    {
+        g_peersSnapshot = HasPeers();
+    }
+
     bool IsReferenceSnapshot()
     {
         return g_referenceSnapshot;
+    }
+
+    bool HasPeersSnapshot()
+    {
+        return g_peersSnapshot;
     }
 }

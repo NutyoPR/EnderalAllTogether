@@ -23,6 +23,7 @@
 #include "Keys.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
+#include "Papyrus.h"
 #include "Party.h"
 #include "SharedValues.h"
 #include "Vision.h"
@@ -151,11 +152,15 @@ namespace
     void Tick()
     {
         EAT::GlobalSync::Poll();
-        if (EAT::GlobalSync::InGame())
+        // Between a save's unloading and the next one's loading the player still reports the old game's state (a
+        // bleedout, a pending arrival): the party's player checks wait for the new game.
+        if (EAT::GlobalSync::InGame()) {
             EAT::ObjectiveSync::Poll();
-        EAT::Party::Tick();
+            EAT::Party::Tick();
+        }
         EAT::Voice::Tick();
         EAT::Net::Pump();
+        EAT::Papyrus::CheckCallRates();
         if (EAT::GlobalSync::InGame() && !EAT::GlobalSync::IsAligned() &&
             duration<float>(steady_clock::now() - g_askedAt).count() >= kAskTimeout) {
             BecomeAligned("no answer from the party: keeping this game's state");
@@ -189,6 +194,7 @@ namespace
     void Frame()
     {
         EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
+        EAT::Net::RefreshPeers();      // for ShareTravel on script threads
         EAT::Net::DrainInbox();        // always: received messages, in order
         if (!InWorld())
             return;

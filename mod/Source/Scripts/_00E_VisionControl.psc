@@ -306,6 +306,7 @@ float Property EAT_FEVER_STEP = 0.3 AutoReadOnly ; most fever time one hit count
 
 float fEATFeverTotal
 float fEATFeverLastHit
+float fEATFeverRate ; fever per second of the channel running now, worked out by its first hit
 bool bEATFeverActive
 Actor[] kEATHealTargets ; everyone a beam heals right now on this game (two healers: two targets)
 float[] fEATHealLastHit
@@ -335,6 +336,7 @@ Function EATHealHit(Actor akTarget)
 			EATHealFX(i, false)
 		EndIf
 		kEATHealTargets[i] = akTarget
+		fEATHealLastHit[i] = fNow ; first: OnUpdate may run while the effect starts, and must not take the slot for expired
 		EATHealFX(i, true)
 	EndIf
 	fEATHealLastHit[i] = fNow
@@ -350,17 +352,33 @@ Function EATHealFX(int aiSlot, bool abPlay)
 		kEATHealTargets[aiSlot] = None ; before the calls below, which let other beam hits run in between
 	EndIf
 	EffectShader kGlow = Game.GetFormFromFile(0x00012FD9, "Skyrim.esm") as EffectShader ; Restoration's heal glow
-	VisualEffect kSwirl = Game.GetFormFromFile(0x0003F1B4, "Skyrim.esm") as VisualEffect ; Restoration's heal swirl
+	; Restoration's heal swirl (the art object HealTargetFX), through our visual effect: Papyrus can't play art directly
+	VisualEffect kSwirl = Game.GetFormFromFile(0x815, "EnderalAllTogether.esp") as VisualEffect ; _EAT_HealSwirlVFX
 	If abPlay
 		kGlow.Play(kTarget, -1.0)
-		kSwirl.Play(kTarget, -1.0)
+		If kSwirl
+			kSwirl.Play(kTarget, -1.0)
+		EndIf
 	ElseIf kEATHealTargets.Find(kTarget) < 0 ; a new hit meanwhile gave it a slot again: its glow stays
 		kGlow.Stop(kTarget)
-		kSwirl.Stop(kTarget)
+		If kSwirl
+			kSwirl.Stop(kTarget)
+		EndIf
 	EndIf
 EndFunction
 
+; True while a channel runs: its later hits pass -1.0 to EATFeverHit and skip working out the rate again (two equipped
+; spells, their effects and a perk: about ten game calls per hit, several hits a second).
+bool Function EATFeverChannelOn()
+	return bEATFeverActive
+EndFunction
+
 Function EATFeverHit(float afPerSecond)
+	If afPerSecond < 0.0
+		afPerSecond = fEATFeverRate
+	Else
+		fEATFeverRate = afPerSecond
+	EndIf
 	; Before the first native call: another hit (the other hand) can only run in between from there on, and must see the
 	; channel already started instead of starting it a second time.
 	bool bFirst = !bEATFeverActive

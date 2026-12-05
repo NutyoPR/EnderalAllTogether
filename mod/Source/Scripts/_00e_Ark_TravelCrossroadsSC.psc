@@ -232,8 +232,8 @@ ObjectReference Property _00E_FastTravel_Ark_Marker_CapitalCity_UndercityArena A
 
 ; Enderal AllTogether: the party travels along (they fade and arrive at the same spot, unless busy in a scene).
 Function STR_TravelTo(ObjectReference akMarker)
-	PlayerREF.MoveTo(akMarker)
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareTravel(akMarker)
+		EnderalAllTogether.ShareTravel(akMarker) ; first: the party loads the destination with you
 	EndIf
+	PlayerREF.MoveTo(akMarker)
 EndFunction

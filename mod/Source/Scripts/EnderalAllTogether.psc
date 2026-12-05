@@ -31,7 +31,9 @@ Bool Function IsDesignatedPlayer() global native
 ; A scene let go of the player here (fade gone, controls back, vision over): the party's games do the same.
 Function ShareRelease() global native
 
-; The player travelled (Myrad): the party's games follow to the same destination.
+; The player is about to travel (Myrad, Ark's signposts, story teleports): the party's games follow to the same
+; destination. Call it right before the player's own MoveTo, so every game loads the destination at the same time (the
+; plugin moves the others itself, as soon as they're out of menus and furniture).
 Function ShareTravel(ObjectReference akDestination) global native
 
 ; The Myrad flight ended on the leader's game: the others put their copy of the leader back into normal animation
@@ -40,9 +42,6 @@ Function ShareMountReset() global native
 
 ; Eye of the Storm started (abStart, for afSeconds) or ended on this player's game: it slows every game at once.
 Function ShareSlowTime(Bool abStart, Float afSeconds) global native
-
-; ArriveAt is over (called by it): the plugin lets the next trip bring this player along.
-Function ArriveDone() global native
 
 ; True while a party member's Eye of the Storm slows this game (your own talent's end leaves the slowdown on then).
 Bool Function IsSlowedByParty() global native
@@ -120,12 +119,21 @@ Function ReleaseHere(Bool abControls) global
 	Game.ShowFirstPersonGeometry(True)
 EndFunction
 
-; This player came back to life (a Skyrim Together respawn; called by the plugin): effects the respawn cleared come back.
+; This player is back up after going down (a Skyrim Together respawn, or a bleedout that ended; called by the plugin):
+; effects the respawn cleared come back.
 Function Respawned() global
-	_00E_EPUpdateFunctions kPlayer = Game.GetPlayer() as _00E_EPUpdateFunctions
-	If kPlayer
-		kPlayer.EATFeverOverwhelmed(false, true) ; the Overwhelming Arcane Fever screen
+	Actor kActor = Game.GetPlayer()
+	_00E_EPUpdateFunctions kPlayer = kActor as _00E_EPUpdateFunctions
+	If !kPlayer
+		Return
 	EndIf
+	; The Overwhelming Arcane Fever screen (and its ability, should the respawn have taken it): the fever itself counts,
+	; not only the ability, so both come back at once instead of at the fever's next update.
+	Spell kFever = Game.GetFormFromFile(0x809, "EnderalAllTogether.esp") as Spell ; _EAT_Arkanistenfieber100
+	If kFever && !kActor.HasSpell(kFever) && -kActor.GetActorValue("LastFlattered") >= 100.0
+		kActor.AddSpell(kFever, False) ; quietly: the "fever overwhelms you" message was shown when it first did
+	EndIf
+	kPlayer.EATFeverOverwhelmed(false, true) ; puts the screen back while the ability is there
 EndFunction
 
 ; A party member's Eye of the Storm: time slows on this game too, for as long as it does on theirs (called by the plugin).
@@ -368,39 +376,9 @@ EndFunction
 ; The unstuck key: the same release, with a notification.
 Function Unstuck() global
 	ReleaseHere(True)
+	; A fade the engine holds (Skyrim Together's death fade when a bleedout ended without its respawn) isn't an image
+	; space modifier: only fading the game back in lifts it. Only here, not on a partner's release: fading in a game
+	; that isn't faded flashes black.
+	Game.FadeOutGame(False, True, 0.0, 0.5)
 	Debug.Notification("Enderal AllTogether: unstuck")
-EndFunction
-
-; Brings the player to where a party member just travelled, behind a short fade.
-Function ArriveAt(ObjectReference akDestination) global
-	ArriveHere(akDestination)
-	ArriveDone() ; however it ended: the plugin may bring this player along on the next trip again
-EndFunction
-
-Function ArriveHere(ObjectReference akDestination) global
-	; Not while you're in a scene, meditating (menus off, movement on) or otherwise without control: being pulled out
-	; would break it.
-	If !akDestination || !Game.IsMovementControlsEnabled() || !Game.IsMenuControlsEnabled()
-		Return
-	EndIf
-	; Menus don't disable controls: wait (up to half a minute) until you've closed the inventory, a book, a workbench or a
-	; conversation, or got off your horse, instead of pulling you out of it. Still in one then: you stay.
-	Actor kPlayer = Game.GetPlayer()
-	Int iWaited = 0
-	While (Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || kPlayer.IsOnMount()) && iWaited < 60
-		Utility.WaitMenuMode(0.5)
-		iWaited += 1
-	EndWhile
-	If Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || kPlayer.IsOnMount() || !Game.IsMovementControlsEnabled()
-		Return
-	EndIf
-	_00E_FadeToBlackControl kFade = _00E_PlayerFunctions.GetFadeToBlackControl()
-	If kFade
-		kFade.FadeToBlack() ; returns once the screen is black
-	EndIf
-	kPlayer.MoveTo(akDestination)
-	Utility.Wait(0.5)
-	If kFade
-		kFade.FadeToBlackBack()
-	EndIf
 EndFunction

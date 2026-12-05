@@ -168,6 +168,9 @@ Function PortPlayer(ObjectReference Destination)
 	Wait(1)
 	FadeToBlackHoldImod.ApplyCrossFade()
 	Wait(0.5)
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ShareTravel(Destination) ; Enderal AllTogether: the party loads the destination with you
+	EndIf
 	PlayerRef.MoveTo(Destination)
 	Wait(0.5)
 	
@@ -194,9 +197,6 @@ Function PortPlayer(ObjectReference Destination)
 	EndIf
 	
 	_FS_Phasmalist_ControlQuest.MoveApparitionToPlayer()
-	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareTravel(Destination) ; Enderal AllTogether: the party arrives with you
-	EndIf
 	
 	Game.RequestAutoSave()
 	

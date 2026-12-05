@@ -10,10 +10,10 @@ Event OnActivate(ObjectReference akActionRef)
 		FS_NQ02.SetCurrentStageID(80)
 		wait(0.1)
 		_00E_FS_NQ02_EsmeREF.MoveTo(_00E_FS_NQ02_SC02_EsmeMarker2)
-		PlayerREF.MoveTo(_00E_FS_NQ02_SC02_PlayerMarker)
 		If EnderalAllTogether.IsLoaded()
 			EnderalAllTogether.ShareTravel(_00E_FS_NQ02_SC02_PlayerMarker) ; Enderal AllTogether: the party comes along
 		EndIf
+		PlayerREF.MoveTo(_00E_FS_NQ02_SC02_PlayerMarker)
 		_00E_FS_NQ02_CaravanCampfireOff.Disable()
 		_00E_TimeControl.SkipTimeToHour(0)
 		_00E_SilenceLongTransitionHighPriority.Add()

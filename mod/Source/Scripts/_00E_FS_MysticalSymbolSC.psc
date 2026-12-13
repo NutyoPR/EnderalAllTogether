@@ -9,7 +9,10 @@ import math
 Event OnActivate(ObjectReference akActionRef)
 
 	if DoOnce == False
-		objLight.Delete()
+		If objLight
+			objLight.Delete()
+			objLight = None
+		EndIf
 		Self.Disable()
 		DoOnce = True
 	EndIf
@@ -19,7 +22,10 @@ Event OnActivate(ObjectReference akActionRef)
 		_00E_FS_MysticalSymbolsGlobalCollected.SetValue(_00E_FS_MysticalSymbolsGlobalCollected.GetValueInt() + 1)
 		_00E_FS_Levelsystem_MysticalSymbolCollected.Show(_00E_FS_MysticalSymbolsGlobalCollected.GetValueInt(), _00E_FS_MysticalSymbolsGlobalTotal.GetValueInt())
 		_00E_MagicalSymbolSound.Play(Game.GetPlayer())
-		objLight.Delete()
+		If objLight
+			objLight.Delete()
+			objLight = None
+		EndIf
 		self.disable()
 		int EXPBonus = (_00E_FS_MysticalSymbolsGlobalCollected.GetValueInt() * 2)
 		_00E_EPHandler.GiveEp(RewardExp+EXPBonus)
@@ -52,7 +58,10 @@ endEvent
 
 event OnUnload()
 
-	objLight.Delete()
+	If objLight
+		objLight.Delete()
+		objLight = None
+	EndIf
 
 endEvent
 
@@ -66,6 +75,7 @@ Function TakenByParty()
 		DoOnce = True
 		If objLight
 			objLight.Delete()
+			objLight = None
 		EndIf
 		Self.Disable()
 	EndIf

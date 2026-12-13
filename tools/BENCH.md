@@ -1,0 +1,82 @@
+# EATBench: measuring script speed and sync
+
+## How to run
+1. Both games on the same build, in the same party, in the same quiet cell, not in a menu. Use a **throwaway save**:
+   bench values are kept in the co-save.
+2. On one game press **F8** (Fn+8 on a 60% keyboard; set in `SKSE/Plugins/EnderalAllTogether.ini`, `[Debug]`).
+   That's all: it runs every test in order and shows a message box when it's done (a few minutes).
+   - script engine tests on this game (the other game just stands there);
+   - network tests: the partner's game starts answering by itself (it shows "answering your partner's network
+     tests"), then Ping 50, Burst 10, Burst 30;
+   - a message box: OK closes it.
+3. Then press F8 on the other game, for the other direction and its own script numbers.
+
+A second F8 while a run is going is ignored. If no partner answers within 15 s, the network tests are skipped (the box
+says so). Results: `Logs/Script/User/EATBench.0.log` in each game's `My Games` folder; the plugin logs each key press
+in `EnderalAllTogether.log`.
+
+## Logging (vanilla Papyrus + STR is enough)
+Enderal profile ini (`Enderal.ini` / `Skyrim.ini` in the MO2 profile), section `[Papyrus]`:
+```ini
+bEnableLogging=1
+bEnableTrace=1
+bLoadDebugInformation=1
+```
+- Results: `Logs/Script/User/EATBench.0.log`. Papyrus' own log only has second timestamps, so the bench writes its
+  own millisecond numbers.
+- Ping is measured on the sender's clock only (round trip), so the two games' clocks don't need to agree.
+- `Papyrus.0.log`: look for stack dumps and errors during the runs.
+- Skyrim Together log (`overwrite/SkyrimTogetherReborn`): disconnects, hook errors.
+- Turn logging back off after testing (it costs a little).
+
+## Two instances on one PC
+- Both games in one Wine prefix share `Documents/My Games/...`, so they **overwrite each other's logs**
+  (Papyrus, SKSE, EATBench). Use two prefixes (copy the Fluorine prefix) or run the second game on Poookie's PC.
+- Two games plus a local server compete for CPU. Fine for ping (local server: near 0 network latency, so you see
+  pure tick and queue delay). For `Run` the second game stays in the same cell, out of menus (see Runs); that costs
+  some CPU, so compare runs only against runs made the same way.
+- Same cell for both: a quiet interior with few NPCs (the player house works). Cap both at 60 fps (MangoHud).
+
+## Runs
+Note fps (MangoHud) for every run. Same save, same cell, same spot.
+
+| # | Build | Papyrus Tweaks | Command |
+|---|---|---|---|
+| 1 | current main | off (remove the DLL) | F8 |
+| 2 | current main | on, defaults, `iMaxOpsPerFrame=500` | same |
+| 3 | current main | on, `iMaxOpsPerFrame=1000`, speed-up on, recommended exclusions | same |
+| 4 | thread-safe natives (merged in main since PR #2: same as 3) | as 3 | same |
+| 5 | after tasks 1 + 1b | as 3 | same |
+| 6 | after tasks 1 + 1b | off | same (should still be fast) |
+
+Run every row twice: once from the **party leader's** game, once from the **member's**. The leader's game runs the
+NPCs' AI and the scenes, so its script engine is busier; `IsDesignatedPlayer` also takes a different path on each.
+Keep the other game idle in the same cell (not in a menu) so its share of the world stays realistic. Log which role
+each run was in.
+
+Sync, two games in the session, also from both sides (leader → member and member → leader):
+
+| # | Build | Commands |
+|---|---|---|
+| S1 | current main | F8 on each game (Ping 50, Burst 10, Burst 30 are part of it) |
+| S2 | after task 1 (60 Hz, drained queue) | same |
+
+`Listen` polls once per frame, so each round trip includes up to one extra frame on the partner. That's the same
+in every run, so before/after comparisons hold; the absolute ping is a frame or two pessimistic.
+Burst: the server allows 20 plugin messages/s per player (burst 40) and silently drops the rest, so a `Burst` above
+~35 on the current build loses values; after task 1 (packing) it shouldn't.
+
+Expect today: ping roughly 100–250 ms (up to one 100 ms tick on each side plus polling), burst about 1.1 s or more
+(one message per tick). After task 1: ping near 2–3 frames, burst about the same as one ping.
+
+## Reading the numbers
+- `A`: pure script work. Changes with `iMaxOpsPerFrame`.
+- `B`: read-only vanilla natives. About one frame per call without the speed-up (e.g. ~16.7 ms at 60 fps); a small
+  fraction of that with it.
+- `C`: our natives. A frame per call on main; near zero on the thread-safe branch, with or without Papyrus Tweaks.
+  `IsDesignatedPlayer` stays a frame per call until 1b.a, unless Papyrus Tweaks speeds it up.
+- `D`/`E`: state changes. A frame per call in every config today; this is what the main-thread queue fixes
+  (the bench measures the Papyrus pattern; add a batched native version to it when 1b.b exists).
+- Speed-up = run 1 ms / run N ms per test. Frames per call = ms per call / frame time.
+
+Skyrim has no console command for calling a script function (`cgf` is Fallout 4 only): use the keys.

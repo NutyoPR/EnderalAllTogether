@@ -123,31 +123,41 @@ Function VisionEffectNoTimestop(Formlist RefsInvolved, Formlist ActorsToFreeze =
 		_00E_VisionShaderParticles.Apply(0.5)
 	EndIf
 	
-	if RefsInvolved != None
-		Int iIndex = 0
-		int nItems = RefsInvolved.GetSize()
-		While iIndex < nItems
-			Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
-			if VisionREF
-				if VisionREF.IsDisabled()
-					VisionREF.EnableNoWait()
-				EndIf
-				VisionRef.SetAlpha(0.5)
-				MS04MemoryFXBody01VFX.Play(VisionREF)
-			endif
-			iIndex += 1
+	If EnderalAllTogether.IsLoaded()
+		; Enderal AllTogether: all actors change in one frame (no actor-by-actor pop-in), then their effect plays.
+		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionStart(RefsInvolved, ActorsToFreeze)
+		Int iVision = 0
+		While kVisionRefs && iVision < kVisionRefs.Length
+			MS04MemoryFXBody01VFX.Play(kVisionRefs[iVision])
+			iVision += 1
 		EndWhile
-	endif
+	Else
+		if RefsInvolved != None
+			Int iIndex = 0
+			int nItems = RefsInvolved.GetSize()
+			While iIndex < nItems
+				Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
+				if VisionREF
+					if VisionREF.IsDisabled()
+						VisionREF.EnableNoWait()
+					EndIf
+					VisionRef.SetAlpha(0.5)
+					MS04MemoryFXBody01VFX.Play(VisionREF)
+				endif
+				iIndex += 1
+			EndWhile
+		endif
 
-	if ActorsToFreeze != None
-		int iIndex02 = ActorsToFreeze.GetSize()
+		if ActorsToFreeze != None
+			int iIndex02 = ActorsToFreeze.GetSize()
 
-		while iIndex02 > 0
-			iIndex02 -= 1
-			Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
-			FreezeREF.EnableAI(False)
-		EndWhile
-	endif
+			while iIndex02 > 0
+				iIndex02 -= 1
+				Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
+				FreezeREF.EnableAI(False)
+			EndWhile
+		endif
+	EndIf
 	
 	_00E_MQ16_VisionIMOD.Remove()
 	_00E_VisionImod.ApplyCrossFade(1)
@@ -172,28 +182,38 @@ Function VisionEffectNoTimestopStop(Formlist RefsInvolved, Formlist ActorsToFree
 		_00E_VisionShaderParticles.Remove(0.5)
 	EndIf
 	
-	if RefsInvolved != None
-		int nItems = RefsInvolved.GetSize()
-		Int iIndex = 0
-		While iIndex < nItems
-			Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
-			if VisionREF
-				MS04MemoryFXBody01VFX.Stop(VisionREF)
-				VisionRef.SetAlpha(1)
-			endif
-			iIndex += 1
+	If EnderalAllTogether.IsLoaded()
+		; Enderal AllTogether: all actors change back in one frame.
+		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionEnd(RefsInvolved, ActorsToFreeze)
+		Int iVision = 0
+		While kVisionRefs && iVision < kVisionRefs.Length
+			MS04MemoryFXBody01VFX.Stop(kVisionRefs[iVision])
+			iVision += 1
 		EndWhile
-	endif
+	Else
+		if RefsInvolved != None
+			int nItems = RefsInvolved.GetSize()
+			Int iIndex = 0
+			While iIndex < nItems
+				Actor VisionREF = RefsInvolved.GetAt(iIndex) as Actor
+				if VisionREF
+					MS04MemoryFXBody01VFX.Stop(VisionREF)
+					VisionRef.SetAlpha(1)
+				endif
+				iIndex += 1
+			EndWhile
+		endif
 
-	if ActorsToFreeze != None
-		int iIndex02 = ActorsToFreeze.GetSize()
+		if ActorsToFreeze != None
+			int iIndex02 = ActorsToFreeze.GetSize()
 
-	    while iIndex02 > 0
-	        iIndex02 -= 1
-	        Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
-	        FreezeREF.EnableAI(True)
-	    EndWhile
-	endif
+		    while iIndex02 > 0
+		        iIndex02 -= 1
+		        Actor FreezeREF = ActorsToFreeze.GetAt(iIndex02) as Actor
+		        FreezeREF.EnableAI(True)
+		    EndWhile
+		endif
+	EndIf
 	
 	AudioCategoryFST.UnMute()
 	PlayerREF.SetGhost(False)
@@ -286,6 +306,7 @@ float Property EAT_FEVER_STEP = 0.3 AutoReadOnly ; most fever time one hit count
 
 float fEATFeverTotal
 float fEATFeverLastHit
+float fEATFeverRate ; fever per second of the channel running now, worked out by its first hit
 bool bEATFeverActive
 Actor[] kEATHealTargets ; everyone a beam heals right now on this game (two healers: two targets)
 float[] fEATHealLastHit
@@ -315,6 +336,7 @@ Function EATHealHit(Actor akTarget)
 			EATHealFX(i, false)
 		EndIf
 		kEATHealTargets[i] = akTarget
+		fEATHealLastHit[i] = fNow ; first: OnUpdate may run while the effect starts, and must not take the slot for expired
 		EATHealFX(i, true)
 	EndIf
 	fEATHealLastHit[i] = fNow
@@ -326,30 +348,54 @@ Function EATHealFX(int aiSlot, bool abPlay)
 	If !kTarget
 		return
 	EndIf
+	If !abPlay
+		kEATHealTargets[aiSlot] = None ; before the calls below, which let other beam hits run in between
+	EndIf
 	EffectShader kGlow = Game.GetFormFromFile(0x00012FD9, "Skyrim.esm") as EffectShader ; Restoration's heal glow
-	VisualEffect kSwirl = Game.GetFormFromFile(0x0003F1B4, "Skyrim.esm") as VisualEffect ; Restoration's heal swirl
+	; Restoration's heal swirl (the art object HealTargetFX), through our visual effect: Papyrus can't play art directly
+	VisualEffect kSwirl = Game.GetFormFromFile(0x815, "EnderalAllTogether.esp") as VisualEffect ; _EAT_HealSwirlVFX
 	If abPlay
 		kGlow.Play(kTarget, -1.0)
-		kSwirl.Play(kTarget, -1.0)
-	Else
-		kEATHealTargets[aiSlot] = None
+		If kSwirl
+			kSwirl.Play(kTarget, -1.0)
+		EndIf
+	ElseIf kEATHealTargets.Find(kTarget) < 0 ; a new hit meanwhile gave it a slot again: its glow stays
 		kGlow.Stop(kTarget)
-		kSwirl.Stop(kTarget)
+		If kSwirl
+			kSwirl.Stop(kTarget)
+		EndIf
 	EndIf
 EndFunction
 
+; True while a channel runs: its later hits pass -1.0 to EATFeverHit and skip working out the rate again (two equipped
+; spells, their effects and a perk: about ten game calls per hit, several hits a second).
+bool Function EATFeverChannelOn()
+	return bEATFeverActive
+EndFunction
+
 Function EATFeverHit(float afPerSecond)
+	If afPerSecond < 0.0
+		afPerSecond = fEATFeverRate
+	Else
+		fEATFeverRate = afPerSecond
+	EndIf
+	; Before the first native call: another hit (the other hand) can only run in between from there on, and must see the
+	; channel already started instead of starting it a second time.
+	bool bFirst = !bEATFeverActive
+	If bFirst
+		bEATFeverActive = true
+		fEATFeverTotal = 0.0
+	EndIf
 	float fNow = Utility.GetCurrentRealTime()
 	float fAmount = afPerSecond * 0.15 ; the first hit counts as one beam relaunch (0.15 s, make_esp.py BEAM_RELAUNCH)
-	If bEATFeverActive
+	If !bFirst
 		float fElapsed = fNow - fEATFeverLastHit
 		If fElapsed > EAT_FEVER_STEP
 			fElapsed = EAT_FEVER_STEP
+		ElseIf fElapsed < 0.0
+			fElapsed = 0.0
 		EndIf
 		fAmount = afPerSecond * fElapsed
-	Else
-		bEATFeverActive = true
-		fEATFeverTotal = 0.0
 	EndIf
 	fEATFeverLastHit = fNow ; before anything that can pause this function, so OnUpdate never sees a stale hit
 	EATKeepUpdating()

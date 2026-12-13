@@ -21,21 +21,10 @@ namespace EAT
         SyncMode         mode;
     };
 
-    inline constexpr std::array<SyncEntry, 140> kSyncList{ {
-        // Relationships
+    inline constexpr std::array<SyncEntry, 128> kSyncList{ {
+        // Relationships. Companions' sympathy and flirt counters aren't synced: the party makes choices together and
+        // the leader picks them; every game still shows "<name> approves/dislikes" (Party, ShareSympathy).
         { "_00E_FS_NQR_RhalataMistrust", SyncMode::kRelationship },  // Rhalata's mistrust (relationship-like)
-        { "CaliaFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "DijaamFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "JesparFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
-        { "SympathyCalia", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyDijaam", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyEsme", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyJespar", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyMaelGroschenfuerst", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyRyneus", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyTharael", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "SympathyYuslan", SyncMode::kRelationship },  // relationship (changed only in dialogue)
-        { "TharaelFlirtCounter", SyncMode::kRelationship },  // flirt counter (dialogue)
         // Quest counters
         { "_00E_Ark_NQ_Kor_NotesFound", SyncMode::kCounter },  // notes found
         { "_00E_FS_MysticalSymbolsGlobalCollected", SyncMode::kCounter },  // mystical symbols collected
@@ -59,11 +48,10 @@ namespace EAT
         { "NQ19_ArtifactsCollected", SyncMode::kCounter },  // artifacts handed in
         { "NQ22_PagesFound", SyncMode::kCounter },  // pages found
         { "NQ36_WishWellsCompleted", SyncMode::kCounter },  // wishing wells completed
-        // Story choices, one-time flags, shared house and mounts
+        // Story choices, one-time flags and shared house
         { "_00E_BergpassSkelettSpawnDone", SyncMode::kSet },  // spawn once (else per player)
         { "_00E_CaliaDialogue_AloneDialogueGlobal", SyncMode::kSet },  // one-time dialogue
         { "_00E_Duenenhaim_GuardFG_Done", SyncMode::kSet },  // one-time scene
-        { "_00E_FathersShadowOwned", SyncMode::kSet },  // shared horse (Father's Shadow)
         { "_00E_FS_NQ01_RespectedYuslansWish", SyncMode::kSet },  // story choice
         { "_00E_FS_NQ01_YuslanSecretEnding", SyncMode::kSet },  // story outcome
         { "_00E_FS_NQ02_MuseumVar", SyncMode::kSet },  // Esme: museum yes/no
@@ -84,7 +72,6 @@ namespace EAT
         { "_00E_FurniturePurchased", SyncMode::kSet },  // shared house furniture level (furniture itself: see bridge)
         { "_00E_GaborGaboff_HadFlavourDialogue", SyncMode::kSet },  // one-time dialogue
         { "_00E_GolfurDialogueGlobal", SyncMode::kSet },  // dialogue state
-        { "_00E_HorseOwned", SyncMode::kSet },  // shared horse
         { "_00E_MQ04_SavedSevf", SyncMode::kSet },  // story outcome
         { "_00E_MQ06_SunTempleArmoryGlobal", SyncMode::kSet },  // shop unlocked by story
         { "_00E_MQ07b_HallysFree", SyncMode::kSet },  // story outcome

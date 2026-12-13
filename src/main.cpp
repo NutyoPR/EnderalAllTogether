@@ -20,11 +20,15 @@
 #include <vector>
 
 #include "GlobalSync.h"
+#include "Keys.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
+#include "Papyrus.h"
 #include "Party.h"
 #include "SharedValues.h"
+#include "Vision.h"
 #include "Voice.h"
+#include "Work.h"
 
 namespace
 {
@@ -33,7 +37,12 @@ namespace
     constexpr float kSettledSeconds = 10.0f;  // in game this long: trusted to answer state requests
     constexpr float kAskTimeout = 10.0f;      // nobody answered: this save's state is the party's
 
-    std::atomic<bool>          g_tickQueued{ false };
+    // The network side runs at most this often (the server's tick at 60 Hz), with the polls, so at 120 fps they don't
+    // run twice per network tick for nothing.
+    constexpr auto kNetPeriod = microseconds(16667);
+
+    std::atomic<bool>          g_frameQueued{ false };
+    steady_clock::time_point   g_lastNetTick{};  // main thread
     std::atomic<bool>          g_checkupQueued{ false };
     std::atomic<std::uint32_t> g_loggedLeader{ 0 };
     steady_clock::time_point   g_askedAt{};  // main thread: when this game last asked the party for its state
@@ -82,7 +91,8 @@ namespace
 
     bool IsSingleChange(const std::string& a_message)
     {
-        return a_message.starts_with("A|") || a_message.starts_with("S|") || a_message.starts_with("M|") || a_message.starts_with("K|");
+        return a_message.starts_with("A|") || a_message.starts_with("S|") || a_message.starts_with("M|") || a_message.starts_with("K|") ||
+               a_message.starts_with("KC|");
     }
 
     // Main thread: a message from another player.
@@ -138,16 +148,19 @@ namespace
             BecomeAligned("loaded alone");
     }
 
-    // Game thread, ~10 times per second.
+    // Game thread, up to 60 times per second (not on the main menu or a loading screen).
     void Tick()
     {
-        static int s_ticks = 0;
         EAT::GlobalSync::Poll();
-        if (++s_ticks % 10 == 0 && EAT::GlobalSync::InGame())  // objectives change rarely: once a second is plenty
+        // Between a save's unloading and the next one's loading the player still reports the old game's state (a
+        // bleedout, a pending arrival): the party's player checks wait for the new game.
+        if (EAT::GlobalSync::InGame()) {
             EAT::ObjectiveSync::Poll();
-        EAT::Party::Tick();
+            EAT::Party::Tick();
+        }
         EAT::Voice::Tick();
         EAT::Net::Pump();
+        EAT::Papyrus::CheckCallRates();
         if (EAT::GlobalSync::InGame() && !EAT::GlobalSync::IsAligned() &&
             duration<float>(steady_clock::now() - g_askedAt).count() >= kAskTimeout) {
             BecomeAligned("no answer from the party: keeping this game's state");
@@ -171,17 +184,40 @@ namespace
         g_wasReference = reference;
     }
 
-    // Queues the game-thread work, at most one of each pending, so nothing piles up during a loading screen.
-    // A full check-up every 30 s from the reference corrects lost messages.
+    bool InWorld()
+    {
+        const auto ui = RE::UI::GetSingleton();
+        return ui && !ui->IsMenuOpen(RE::MainMenu::MENU_NAME) && !ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+    }
+
+    // Main thread, every frame, menus included (a gameplay-only hook would stop while a menu is open).
+    void Frame()
+    {
+        EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
+        EAT::Net::RefreshPeers();      // for ShareTravel on script threads
+        EAT::Net::DrainInbox();        // always: received messages, in order
+        if (!InWorld())
+            return;
+        EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame
+        const auto now = steady_clock::now();
+        if (now - g_lastNetTick < kNetPeriod)
+            return;
+        g_lastNetTick = now;
+        Tick();
+    }
+
+    // Queues the frame's work, at most one pending, so nothing piles up during a loading screen: the SKSE task queue
+    // runs once per frame (re-queuing from inside a task would loop within the same frame). A full check-up every 30 s
+    // from the reference corrects lost messages.
     void Worker()
     {
         auto lastCheckup = steady_clock::now();
         for (;;) {
-            std::this_thread::sleep_for(100ms);
-            if (!g_tickQueued.exchange(true))
+            std::this_thread::sleep_for(4ms);  // well under a frame even at 144 fps
+            if (!g_frameQueued.exchange(true))
                 AddTask([] {
-                    Tick();
-                    g_tickQueued = false;
+                    Frame();
+                    g_frameQueued = false;  // after: never twice in the same frame
                 });
             if (steady_clock::now() - lastCheckup > 30s && !g_checkupQueued.exchange(true)) {
                 lastCheckup = steady_clock::now();
@@ -201,6 +237,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
+    SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
     EAT::SharedValues::RegisterSerialization();
 
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* a_msg) {
@@ -208,15 +245,19 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
         case SKSE::MessagingInterface::kDataLoaded:
             EAT::GlobalSync::Init();
             EAT::ObjectiveSync::Init();
-            EAT::Party::InstallInput();
+            EAT::Keys::Install();
             EAT::Voice::Install();
             if (EAT::Net::Connect(
-                    [](std::uint32_t a_sender, std::string a_message) { AddTask([a_sender, a_message] { Dispatch(a_sender, a_message); }); },
-                    [](std::uint32_t, bool) {}))  // joining is noticed in Tick (HasPeers), which asks for the state
+                    [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
+                    [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
+                        if (!a_joined)
+                            AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });
+                    }))
                 std::thread(Worker).detach();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
             g_pending.clear();
+            EAT::Work::Clear();
             EAT::GlobalSync::OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:

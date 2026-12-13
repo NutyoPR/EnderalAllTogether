@@ -32,10 +32,10 @@ Function FatherIntervene()
 	FS_NQR03_FatherPlatformREF.Enable()
 	Game.DisablePlayerControls()
 	MAGIllusionCharm.Play(PlayerREF)
-	PlayerREF.MoveTo(FS_NQR03_SC99_FatherTeleportREF)
 	If EnderalAllTogether.IsLoaded()
 		EnderalAllTogether.ShareTravel(FS_NQR03_SC99_FatherTeleportREF) ; Enderal AllTogether: the party comes along
 	EndIf
+	PlayerREF.MoveTo(FS_NQR03_SC99_FatherTeleportREF)
 	PlayerREF.PlaceAtMe(FXDragonPriestSmallExplosion)
 	FS_NQR03_SC99_FatherInterventionSC.ForceStart()
 	Utility.Wait(5.0)

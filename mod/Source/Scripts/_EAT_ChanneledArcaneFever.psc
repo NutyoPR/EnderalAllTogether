@@ -18,6 +18,10 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 	If akCaster != PlayerREF
 		return
 	EndIf
+	If kControl.EATFeverChannelOn()
+		kControl.EATFeverHit(-1.0) ; the same channel: the rate its first hit worked out
+		return
+	EndIf
 	; The hand that cast isn't known here: with Second Breath in both hands (two ranks), the higher fever counts.
 	float fPerSecond = FeverPerSecond(PlayerREF.GetEquippedSpell(1))
 	float fLeft = FeverPerSecond(PlayerREF.GetEquippedSpell(0))

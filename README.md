@@ -1,162 +1,119 @@
 # Enderal AllTogether
 
-*Enderal co-op, properly: fixes and sync for playing Enderal SE with Skyrim Together.*
+script fixes and a sync plugin for playing enderal with skyrim together. enderal assumes there's only one player, so in
+co-op stuff breaks: black screens, journals that don't match, books teaching both of you, puzzles only working for one,
+quests not progressing properly, and softlocks. this fixes a lot of that, for the most seamless Depression Together
+experience.
 
-Skyrim Together syncs players, NPCs and quest stages, but Enderal keeps a lot of its story in places Skyrim Together
-doesn't look, and some of its scripts assume there is only one player. Enderal AllTogether fixes both.
+this is the detailed featurelist. no spoilers, quests are named by their game id and quest name like `MQ04` *Taming the
+Waves*, so you can look them up in the console if something's off.
 
-## Requirements
-- Enderal SE (tested on 2.1.4, Skyrim 1.7.104), SKSE64, Address Library
-- **Skyrim Together built from absol89's API-Together fork**, which provides the plugin API this mod uses.
-  Without it, the sync plugin stays inactive (the script fixes still work).
-- Both players need the mod.
+## requirements
+- Enderal SE (tested on 2.1.4, skyrim 1.7.104), SKSE, Address Library
+- skyrim together from absol89's fork, it has the api this mod talks to. without it the sync part does nothing, the
+  script fixes still work
+- everyone in the party needs the mod
 
-## What it does
+## install
+- load it after skyrim together
+- enable `EnderalAllTogether.esp` after `Enderal - Forgotten Stories.esm`, it's a light plugin so no slot used
+- keep `SkyrimTogetherQuestPatches.esp` enabled, ours is empty and replaces skyrim together's, theirs patches a skyrim
+  scene that doesn't even exist in enderal
 
-**Script fixes** (145 scripts)
-- Wolf Blood transforms only the drinker, not every player.
-- Skill books teach only the reader; Phasmalist summons and class abilities (Ghostwalk, Eldritch Blood, Well of Life,
-  Fire Arrows) act only on their user.
-- Talent tomes and memory point books affect only whoever read them, and opening the class menu no longer pulls the
-  other player into the meditation realm. Quest items (potions, the dreamflower) stay shared, like the quests.
+## papyrus tweaks ng (optional but get it)
+we benched it, scripts run way faster with it. same ini for everyone:
 
-- Abilities and items act only on their user: Flashpowder, Ghostwalk, the Drifter and Druid affinities and Mesmerize
-  no longer affect the other player; MQ11's butterflies, Ryneus' teddy and the skull sphere only for whoever used them.
+```ini
+[VM Tweaks (Tweaks that directly alter the script engine)]
+iMaxOpsPerFrame = 1000
+iStackDumpTimeoutMS = 15000
 
-**Main menu**
-- Enderal's own main menu background instead of Skyrim Together's logo. For this, Enderal AllTogether has to load
-  after Skyrim Together in your mod manager (it replaces `meshes/interface/logo/logo.nif`).
+[Experimental]
+bSpeedUpNativeCalls = true
+sScriptClassExclusions = <defaults>
+sScriptMethodPrefixesToExclude = <defaults>, Spline, Find, Interrupt, Fast, Make, Replace
+```
+the extra exclusions keep stuff that changes the world on the main thread, skyrim together hooks those and you don't
+want them racing. skyrim 1.7 needs 4.2.1 or newer, keep `bLoadDebugInformation=1` in your game ini.
 
-**Healing other players** (`EnderalAllTogether.esp`, a light plugin that uses no load order slot)
-- Second Breath (all ranks) and the Staff of Healing are channeled golden beams, like Lightning (Second Breath:
-  Calia's golden light beam; Staff of Healing: Vampiric Drain's life drain stream painted gold), instead of a charged invisible hit. You see the beam connect with the player you're
-  healing, it plays on every player's game so the heal reliably lands, and it sounds like Restoration's own channeled
-  healing (no more punch sound on every hit).
-- A small golden flash shows where the beam lands, on people too; sweeping the beam leaves a short fading trail.
-- Same heal per second as vanilla: one second of beam heals, costs and adds arcane fever like one old cast (which took
-  about a second: half a second of charge plus the release). Rank I: 25 Health for 24 magicka per second. Light Magic
-  perks apply as before. The NPC versions and Elixir are unchanged.
-- Arcane fever builds up every second while the beam heals, and you get one message with the total when you let go,
-  like Enderal's own Boon.
-- Arcane fever at 100 no longer kills you (in co-op you respawn, and Enderal then stopped tracking the fever, which
-  kept climbing past 100). Instead you get Overwhelming Arcane Fever: the screen turns red, your Magicka and Stamina
-  are gone and your attacks deal no damage. It goes away as soon as your fever drops below 100, and the fever can't climb past 100.
-- Enable `EnderalAllTogether.esp` in your plugin list, after `Enderal - Forgotten Stories.esm`. Every player needs it.
-- The plugin is generated from Enderal's own records by `tools/make_esp.py`; the names it changes are in English.
+## what it does
 
-**Slowing time** (also `EnderalAllTogether.esp`)
-- Slowing time on one game only throws co-op out of sync, so abilities don't do it any more: the target selection of
-  Eldritch Blood, Ghostwalk and Skyfall (you pick in real time) and the Theriantrophist transformation keep everything
-  else they do. Story slowdowns (visions, memories, quest scenes) stay.
-- Fast Reflexes and Steadfast (Keeper) slowed time; instead they now give 2 seconds of half damage and no stagger, at
-  the same moments (blocking a power attack; hit below 15 percent Health).
-- Eye of the Storm still slows time, on every player's game at once: when one player uses it, everyone's game slows
-  down and speeds up again together.
+**your build is your build**
+- learning books, talent tomes and memory point books only work on whoever read them
+- class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter and
+  Druid affinities don't go off on your mates too
+- Wolf Blood only transforms whoever drank it, summons only listen to whoever summoned them
+- meditating doesn't drag your friend into the meditation realm with you anymore
+- levels, skills and talent points are never shared, it's co-op not one shared character
 
-**Tavern games** (Battle of Treomar, Morala's Dice)
-- One player plays; while their game runs, the gambling tables are locked for the rest of the party.
-- The others are asked whether to watch. Watching puts you in the same seat with controls off: you see the same cards
-  and dice land on the table, and you're brought back when the game ends. Each game hides the other player's character
-  in the seat meanwhile, so you don't push each other out of it. Whether you watch or not, every bet, throw and result
-  shows as a notification.
+**one journal for the whole party**
+- objectives show up for everyone no matter what set them, skyrim together only shares quest stages
+- counters (artifacts, black stones, clues, pages) count for the party and nothing counts twice
+- your choices stick for everyone
+- join mid-game and you get caught up on everything the party did, loading an old save won't roll everyone back
+- companions remember what *both* of you did, and everyone sees when they like or hate it. the actual sympathy values
+  aren't synced, if you talk to a companion alone they can drift apart, that's fine
 
-**Skyrim Together's quest patches**
-- Ships an empty `SkyrimTogetherQuestPatches.esp` that replaces Skyrim Together's. The original patches Skyrim's
-  Companions scene (C02InductionScene), which doesn't exist in Enderal. Keep the plugin enabled
-  (Skyrim Together expects it) and Enderal AllTogether after Skyrim Together, so the empty one wins.
+**quests**
+- `MQ03` *The First Steps*: the bench scene lets go of both of you
+- `MQ04` *Taming the Waves*: whatever one player saves is saved for everyone, no game destroying what someone else saved
+- `MQ11c` *A Song in the Silence*: the quest item only goes to whoever picked it up, no free copies for the rest of the
+  party, and it's gone for everyone after
+- `NQ03` *Bad Vibrations*: the reward pays everyone once and then it's gone for everyone
+- `NQ15` *The Voice from the Water*: visions let go of both of you, npcs in the scenes don't freeze up
+- `NQ17` *A Touching Effigy*: talking paintings and statues are heard by everyone
+- `NQ22` *Like Newly Born*: pages count once, no copies
+- `NQ24` *Home, Sweet Home*: buy a house, furnish it, it's everyone's house now
+- `NQ29` *Myths and Legends*: the big fight happens on everyone's game at the same time, animations included
+- `FS_NQ02` *Our Mark on This World*, `FS_NQR03` *In Our Shadows*: story teleports take the whole party
+- bounty boards (`NQ_Bounty01`, `02`, `03`): a bounty one of you takes is everyone's, every board agrees on it
+- magical and mystical symbols are taken once for the party and everyone gets the xp, no more reloading so your friend
+  can grab it too
 
-**Scenes and travel**
-- When a scene lets go of the player on one game (fade back, controls back, a vision ending), the partner's game does
-  too: no more being left blind or frozen. Covers every vision (Penta's house and the main quest) and the MQ03 bench.
-- Scenes that place NPCs do it on one game only (Meldor in The Voice from the Water), so they don't freeze in place.
-- Story teleports take the party along (the campfire with Esme, the scene with the father in NQR03).
-- Myrad travel takes the party along: the partner fades out and arrives with you. The flight itself plays on the
-  party leader's game, which runs the Myrad; other players fade straight to the destination. When the leader lands,
-  the others' games end the flight animation on their copy of the leader too (it used to keep flying off).
-- The signposts in Ark take the party along, like Myrad travel.
-- Unstuck key (End, set in `SKSE/Plugins/EnderalAllTogether.ini`): if any scene still leaves you stuck, press it. It also
-  ends music a broken sequence left playing (combat music that never stops), which otherwise survives reloading.
-  Pressed in a fight with guards over a bounty, it surrenders for you: the bounty is paid if you can afford it and
-  the guards stand down, for when they won't talk to you (stolen items stay with you).
-  It also clears a leftover vision slowdown, invisibility or ghost mode, puts other players stuck in an animation on
-  your game back to normal, and only works in gameplay (not in menus or chat).
-- Books and notes wait until you close them, as in vanilla: no ambushes, scenes or dialogue starting while you read
-  (Yero's journal, the Butcher of Ark note and 30 more). Voiced letters still narrate while you read.
-- House furniture is shared: whoever buys it, it appears in everyone's house.
-- Taming the Waves: a burning stone fragment one player saves is saved for everyone, so the counters agree and no
-  game destroys a stone someone else saved; its combat music ends for everyone.
-- NQ22's diary pages count once: a page someone else picks up only disappears for you (it used to count twice
-  and hand you a copy).
-- Magical and Mystical Symbols: when one player takes a symbol, it's gone for the whole party (no more reloading
-  so the other player can take it too), and every player gets the message and the experience for it, even in
-  another cell. The count is shared.
-- Bounty boards: a bounty one player takes shows up in everyone's journal, with the same objectives, and every
-  board agrees on which bounty the party is on.
-- Arveldhiin the Wanderer's werewolf phase: his animations no longer break, and he turns into a werewolf on every
-  player's game at the same moment (or as soon as a player who wasn't near him comes close). Killing him in that
-  phase kills him on every game (no more corpse running around).
-- Smoking a pipe no longer runs the smoking script on the other player's copy as well (it animates from their own game).
-- Eldritch Blood works on every enemy: Skyrim Together runs each NPC's AI on one player's game, and the victim now turns
-  on that game too (its explosion still happens once). Eldritch Blood and Ghostwalk never mark your partner.
-- Icecaps raise only the eater's carry weight, and only they see the message. Mining next to a partner no longer
-  spams errors.
-- Everyone rides their own mount: in co-op the horse flute brings your personal Whirlwind, horse or Father's Shadow,
-  and the others see it too. Before, each mount existed once and the flute pulled it away from whoever had it.
-- Talking paintings and statues are heard by everyone: their lines (Rys in A Touching Effigy) play with voice and
-  subtitle on every player's game, not only for the player talking to them.
-- The bank account is personal and safe: Skyrim Together could replace the vault box's gold with another player's
-  copy (a whole deposit vanished). Your balance is kept in your own save and restored before the bank uses it.
-- Puzzles and lifts work for both players: the temple pillars rise for the whole party, and dungeon lifts end up in
-  the same position for everyone, whoever pulls the lever, also for a partner who arrives later (only the rider's
-  controls are locked).
+**scenes and travel**
+- cutscenes, visions and fades let go of both of you, no more black screen for whoever wasn't the leader
+- myrad flights take the party along, your friend lands with you instead of after
+- the ark signposts take the party along too, wherever your friend is
+- if your friend is in a menu, talking or sitting they follow once they're free
+- books wait till you close them so nothing jumps you mid reading that highwayman's note
 
-**Sync plugin** (140 of Enderal's global variables)
-- Relationships: Jespar's, Calia's and everyone else's sympathy, flirts and romance follow every player's choices
-  (everyone sees the "approves / dislikes" message),
-  so the endings and romance checks see the same values on every machine.
-- Quest objectives: every objective shown, completed or failed in one player's journal appears in everyone's, whatever
-  script set it (Skyrim Together only shares quest stages). Personal system quests like arcane fever stay personal.
-- Quest counters: artifacts, black stones, clues, pages and more count for the whole party, so collection quests
-  don't get stuck when the items are split between players.
-- Story choices and world state: sides taken, people spared, wishing wells, the shared house, horses and mule.
+**combat**
+- abilities don't slow time anymore, slowing one game just desyncs everyone. Fast Reflexes and Steadfast give 2 seconds
+  of half damage and no stagger instead
+- Eye of the Storm still slows time but on everyone's game at once
+- Eldritch Blood works on every enemy, Eldritch Blood and Ghostwalk never mark your friend
+- kill moves stay off in a party, they break both actors on the other player's game
 
-Not synced on purpose: personal progress (levels, talent points, learning points), achievements, abilities,
-runtime switches and puzzles in progress. The full sorted list with reasons is in the source (`src/SyncList.h`).
+**healing**
+- Second Breath and the Staff of Healing are golden channeled beams now, you can actually see who you're healing and the
+  heal lands on everyone's game. same heal per second as vanilla
+- arcane fever at 100 doesn't kill you anymore, you get Overwhelming Arcane Fever instead: red screen, no magicka, no
+  stamina, no damage till it drops below 100
 
-## How the sync works
-- Relationships and counters share the *difference* ("Jespar +5"), so both players' choices count and nothing is
-  counted twice; boss-kill counters keep the higher value, since a boss death can count on both machines.
-- Story flags share the new value.
-- The reference is the Skyrim Together party leader (on builds that report it, otherwise the lowest player ID). It
-  brings joining players up to date and sends a check-up every 30 seconds, so a lost message can't leave the games
-  different for long. A game that loads a save in a party, or becomes the leader, asks the others for their state
-  before sending its own.
-- Newest change wins: every value carries when it last changed (kept in the save), and a check-up never undoes a newer
-  change, whoever leads. A game with an older value gets the newer one back. So a reconnect that moves leadership to
-  a player with an older save can't roll the party back. Every overwrite is logged with the old and new value.
-- Messages go through Skyrim Together's plugin API to party members only (at most 10 per second).
+**the rest**
+- puzzles, lifts and bounty boards work for everyone, even if your friend shows up late
+- your bank account is yours, skyrim together could swap the vault gold with your friend's and eat a whole deposit
+- every icecap eaten is +1 carry weight for the whole party
+- tavern games (Battle of Treomar, Morala's Dice): one plays, the rest can watch from the same seat
+- sitting down for a smoke doesn't glitch out evryone anymore, go green.
+- enderal's own main menu instead of the skyrim together logo
 
-## Source layout
-| Path | What it does |
-|---|---|
-| `src/Net` | messages to and from the party through Skyrim Together |
-| `src/SyncList.h` | which globals are shared, and how |
-| `src/GlobalSync` | relationships, counters and story choices |
-| `src/SharedValues` | small shared values for patched scripts (house furniture), kept in the save |
-| `src/ObjectiveSync` | quest objectives for the whole party |
-| `src/Party` | scenes and travel: designated player, shared releases and Myrad trips, unstuck key, shared Eye of the Storm |
-| `src/Voice` | lines of talking activators (paintings, statues) for the whole party |
-| `src/SkyrimTogether.h` | our declaration of the Skyrim Together plugin API |
-| `mod/` | the script fixes (compiled `.pex` and patched sources) and the plugins |
-| `tools/make_esp.py` | builds `mod/EnderalAllTogether.esp` (healing beams) from Enderal's plugins |
-| `tools/make_beam_nif.py` | builds the healing beam's model (`mod/meshes/EnderalAllTogether/HealBeam.nif`) from Skyrim's meshes |
+## End key
+if something still breaks, press **End** (change it in `SKSE/Plugins/EnderalAllTogether.ini`). gets you out of busted
+scenes, fades the screen back in, kills music that never stops, unsticks your friend from a stuck animation and even
+gets you out of a guard fight that won't end < this is your best friend btw.
 
-Pushes build on GitHub Actions; the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes a release.
+## worth knowing
+- some stuff only skyrim together itself can fix, like npcs starting a convo with everyone at once, we're working on that
+- still early, if something breaks or doesn't sync let me know on github, logs help a ton. most of these fixes exist
+  because someone sent me a log. logs are in `Documents/My Games/Skyrim Special Edition/SKSE/EnderalAllTogether.log`
+- the full list of what syncs and what doesn't is in `src/SyncList.h`
 
-## License
-MIT for the plugin and the script additions, see [LICENSE](LICENSE). Enderal's scripts belong to SureAI.
+## building
+pushes build on github actions, the artifact is the whole mod. a `v*` tag makes a release.
 
-## Credits
+## license and credits
+MIT, see [LICENSE](LICENSE). the scripts are sureai's anyway so take whatever helps.
 - [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG)
-- [Skyrim Together](https://github.com/tiltedphoques/TiltedEvolution) and absol89's API-Together fork, for the plugin API
-- SureAI, for Enderal
+- [Skyrim Together](https://github.com/tiltedphoques/TiltedEvolution) and absol89 for the api
+- SureAI for Enderal

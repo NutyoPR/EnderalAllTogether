@@ -12,6 +12,14 @@ Function ShareValue(String asKey, Int aiValue) global native
 ; When a value arrives from the party, the mod event "EnderalAllTogether_Shared" is sent (strArg = key, numArg = value).
 Int Function GetSharedValue(String asKey, Int aiDefault) global native
 
+; Party counters, keys starting with "count:": adds aiDelta here and on every game, as a difference, so two players
+; counting at the same moment both count. Returns the new value. Arrivals are announced like shared values (OnShared).
+Int Function AddSharedCount(String asKey, Int aiDelta) global native
+
+; How much of the party counter asCount this game hasn't applied yet (asApplied: kept in this save, never shared),
+; marked as applied in the same step: two scripts asking at once never both get it.
+Int Function ClaimCountDelta(String asCount, String asApplied) global native
+
 ; True when running under Skyrim Together (the plugin found its API), so other players may be around.
 Bool Function InCoop() global native
 
@@ -23,7 +31,9 @@ Bool Function IsDesignatedPlayer() global native
 ; A scene let go of the player here (fade gone, controls back, vision over): the party's games do the same.
 Function ShareRelease() global native
 
-; The player travelled (Myrad): the party's games follow to the same destination.
+; The player is about to travel (Myrad, Ark's signposts, story teleports): the party's games follow to the same
+; destination. Call it right before the player's own MoveTo, so every game loads the destination at the same time (the
+; plugin moves the others itself, as soon as they're out of menus and furniture).
 Function ShareTravel(ObjectReference akDestination) global native
 
 ; The Myrad flight ended on the leader's game: the others put their copy of the leader back into normal animation
@@ -42,8 +52,24 @@ Bool Function IsOtherPlayer(Actor akActor) global native
 ; Eldritch Blood turned akVictim against akTarget (None: against whoever it fights) on this game: the others do too.
 Function ShareFrenzy(Actor akVictim, Actor akTarget, Float afDamageMult, Int aiSeconds) global native
 
+; A vision without time stop starts (ApplyVisionStart) or ends (ApplyVisionEnd): every change to the involved actors
+; (enabled, half transparent / opaque again) and to the frozen ones (AI off / on) happens in one frame on the main thread.
+; Latent: returns once it happened, with the involved actors that exist (for their visual effect).
+Actor[] Function ApplyVisionStart(FormList akRefs, FormList akFreeze) global native
+Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global native
+
 ; A companion reacted to the player in dialogue: the party's games show the same "<name> approves/dislikes".
 Function ShareSympathy(Actor akActor, Int aiChange) global native
+
+
+; Makes the rest of the current event (and everything it calls) run its natives the normal way, one frame each, even
+; with Papyrus Tweaks' bSpeedUpNativeCalls on: for handlers whose order matters. Without Papyrus Tweaks it does
+; nothing (the plugin-version check avoids a missing-script error per call). Use sparingly.
+Function SlowPath() global
+	If SKSE.GetPluginVersion("PapyrusTweaks") > 0
+		PapyrusTweaks.DisableFastMode()
+	EndIf
+EndFunction
 
 
 ; ---- run by the plugin ----
@@ -93,6 +119,23 @@ Function ReleaseHere(Bool abControls) global
 	Game.ShowFirstPersonGeometry(True)
 EndFunction
 
+; This player is back up after going down (a Skyrim Together respawn, or a bleedout that ended; called by the plugin):
+; effects the respawn cleared come back.
+Function Respawned() global
+	Actor kActor = Game.GetPlayer()
+	_00E_EPUpdateFunctions kPlayer = kActor as _00E_EPUpdateFunctions
+	If !kPlayer
+		Return
+	EndIf
+	; The Overwhelming Arcane Fever screen (and its ability, should the respawn have taken it): the fever itself counts,
+	; not only the ability, so both come back at once instead of at the fever's next update.
+	Spell kFever = Game.GetFormFromFile(0x809, "EnderalAllTogether.esp") as Spell ; _EAT_Arkanistenfieber100
+	If kFever && !kActor.HasSpell(kFever) && -kActor.GetActorValue("LastFlattered") >= 100.0
+		kActor.AddSpell(kFever, False) ; quietly: the "fever overwhelms you" message was shown when it first did
+	EndIf
+	kPlayer.EATFeverOverwhelmed(false, true) ; puts the screen back while the ability is there
+EndFunction
+
 ; A party member's Eye of the Storm: time slows on this game too, for as long as it does on theirs (called by the plugin).
 ; Same ability as the talent's (slowdown, its screen effect, no kill moves), without the talent itself.
 Function SlowTimeWithParty(Bool abStart) global
@@ -138,6 +181,12 @@ EndFunction
 ; A shared value arrived from the party. Scripts that can't listen for mod events, such as
 ; quest scripts, get their updates here.
 Function OnShared(String asKey, Int aiValue) global
+	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (debug builds): the partner asks this game to answer its tests
+		If asKey == "bench:listen" && aiValue > 0
+			EATBench.Answer(aiValue)
+		EndIf
+		Return
+	EndIf
 	If StringUtil.Find(asKey, "tg:") == 0 ; a party member's tavern game (_SAG_PlayCards_MainScript)
 		_SAG_PlayCards_MainScript kWatch = Game.GetFormFromFile(0x001462FF, "Skyrim.esm") as _SAG_PlayCards_MainScript
 		If kWatch
@@ -160,6 +209,15 @@ Function OnShared(String asKey, Int aiValue) global
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
+	ElseIf asKey == "count:icecaps" ; a party member ate an icecap
+		ApplyIcecaps()
+	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
+		_00E_NQ03_SkullSphereSC kSphere = Game.GetForm(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		If kSphere
+			kSphere.TakenByParty()
+		Else ; not in memory here: the reward anyway, its OnLoad removes the sphere later
+			_00E_NQ03_SkullSphereSC.RewardFromParty()
+		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
 		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
@@ -176,6 +234,21 @@ Function OnShared(String asKey, Int aiValue) global
 			kMystical.TakenByParty()
 		EndIf
 		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
+	EndIf
+EndFunction
+
+; Icecaps eaten by the party ("count:icecaps"): each one is +1 carry weight for every player, once. Applies what this
+; game hasn't applied yet (_00E_EisprankePotionSCN after eating one, OnShared when a partner did).
+Function ApplyIcecaps() global
+	Int iDelta = ClaimCountDelta("count:icecaps", "icecaps:applied")
+	If iDelta <= 0
+		Return
+	EndIf
+	Actor kPlayer = Game.GetPlayer()
+	kPlayer.ModActorValue("CarryWeight", iDelta)
+	Message kMsg = Game.GetFormFromFile(0x000493CD, "Skyrim.esm") as Message ; _00E_CarryWeightEispranke
+	If kMsg
+		kMsg.Show(kPlayer.GetActorValue("CarryWeight"))
 	EndIf
 EndFunction
 
@@ -303,34 +376,9 @@ EndFunction
 ; The unstuck key: the same release, with a notification.
 Function Unstuck() global
 	ReleaseHere(True)
+	; A fade the engine holds (Skyrim Together's death fade when a bleedout ended without its respawn) isn't an image
+	; space modifier: only fading the game back in lifts it. Only here, not on a partner's release: fading in a game
+	; that isn't faded flashes black.
+	Game.FadeOutGame(False, True, 0.0, 0.5)
 	Debug.Notification("Enderal AllTogether: unstuck")
-EndFunction
-
-; Brings the player to where a party member just travelled, behind a short fade.
-Function ArriveAt(ObjectReference akDestination) global
-	; Not while you're in a scene, meditating (menus off, movement on) or otherwise without control: being pulled out
-	; would break it.
-	If !akDestination || !Game.IsMovementControlsEnabled() || !Game.IsMenuControlsEnabled()
-		Return
-	EndIf
-	; Menus don't disable controls: wait (up to half a minute) until you've closed the inventory, a book, a workbench or a
-	; conversation, instead of pulling you out of it. Still in one then: you stay.
-	Actor kPlayer = Game.GetPlayer()
-	Int iWaited = 0
-	While (Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0) && iWaited < 60
-		Utility.WaitMenuMode(0.5)
-		iWaited += 1
-	EndWhile
-	If Utility.IsInMenuMode() || UI.IsMenuOpen("Dialogue Menu") || kPlayer.GetSitState() != 0 || !Game.IsMovementControlsEnabled()
-		Return
-	EndIf
-	_00E_FadeToBlackControl kFade = _00E_PlayerFunctions.GetFadeToBlackControl()
-	If kFade
-		kFade.FadeToBlack() ; returns once the screen is black
-	EndIf
-	kPlayer.MoveTo(akDestination)
-	Utility.Wait(0.5)
-	If kFade
-		kFade.FadeToBlackBack()
-	EndIf
 EndFunction

@@ -48,11 +48,10 @@ namespace EAT
         { "NQ19_ArtifactsCollected", SyncMode::kCounter },  // artifacts handed in
         { "NQ22_PagesFound", SyncMode::kCounter },  // pages found
         { "NQ36_WishWellsCompleted", SyncMode::kCounter },  // wishing wells completed
-        // Story choices, one-time flags, shared house and mounts
+        // Story choices, one-time flags and shared house
         { "_00E_BergpassSkelettSpawnDone", SyncMode::kSet },  // spawn once (else per player)
         { "_00E_CaliaDialogue_AloneDialogueGlobal", SyncMode::kSet },  // one-time dialogue
         { "_00E_Duenenhaim_GuardFG_Done", SyncMode::kSet },  // one-time scene
-        { "_00E_FathersShadowOwned", SyncMode::kSet },  // shared horse (Father's Shadow)
         { "_00E_FS_NQ01_RespectedYuslansWish", SyncMode::kSet },  // story choice
         { "_00E_FS_NQ01_YuslanSecretEnding", SyncMode::kSet },  // story outcome
         { "_00E_FS_NQ02_MuseumVar", SyncMode::kSet },  // Esme: museum yes/no
@@ -73,7 +72,6 @@ namespace EAT
         { "_00E_FurniturePurchased", SyncMode::kSet },  // shared house furniture level (furniture itself: see bridge)
         { "_00E_GaborGaboff_HadFlavourDialogue", SyncMode::kSet },  // one-time dialogue
         { "_00E_GolfurDialogueGlobal", SyncMode::kSet },  // dialogue state
-        { "_00E_HorseOwned", SyncMode::kSet },  // shared horse
         { "_00E_MQ04_SavedSevf", SyncMode::kSet },  // story outcome
         { "_00E_MQ06_SunTempleArmoryGlobal", SyncMode::kSet },  // shop unlocked by story
         { "_00E_MQ07b_HallysFree", SyncMode::kSet },  // story outcome

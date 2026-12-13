@@ -22,12 +22,9 @@ namespace EAT::Net
     bool Connect(MessageHandler a_onMessage, PeerHandler a_onPeer);
     bool IsConnected();
 
-    // Queue a message for the whole party (a_to = 0) or one player. Bulk messages (state snapshots) wait behind
-    // everything else, so a scene release or a Myrad trip is never stuck behind a check-up.
+    // Queue a message for the whole party (a_to = 0) or one player. Bulk messages (the state sent to a joining player)
+    // wait behind everything else, so a scene release or a Myrad trip is never stuck behind it.
     void Queue(std::string a_message, std::uint32_t a_to = 0, bool a_bulk = false);
-
-    // True while state snapshots are still waiting to be sent.
-    bool HasBulkQueued();
 
     // Drops everything not yet sent (a save is loading: its messages belong to the old game).
     void ClearOutbox();
@@ -43,8 +40,7 @@ namespace EAT::Net
     std::uint32_t LocalId();
 
     // The party member whose game is the reference for shared state and places NPCs in scenes: the Skyrim Together
-    // party leader when the executable exports it (SkyrimTogetherGetPartyLeaderId), otherwise the lowest player ID.
-    // True when playing alone.
+    // party leader (SkyrimTogetherGetPartyLeaderId). True when playing alone.
     bool IsReference();
 
     // IsReference() for script threads: a snapshot refreshed on the main thread every frame (RefreshReference) and when
@@ -56,7 +52,7 @@ namespace EAT::Net
     void RefreshPeers();
     bool HasPeersSnapshot();
 
-    // The leader's player ID, 0 when unknown (no party, or an executable without the export).
+    // The leader's player ID, 0 when not in a party.
     std::uint32_t LeaderId();
 
     // Messages are split into chunks that fit the API's size limit.

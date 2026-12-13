@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <chrono>
 #include <format>
 #include <map>
 #include <mutex>
@@ -19,22 +18,13 @@ namespace EAT::SharedValues
         constexpr std::uint32_t kRecordValues = 'KVAL';
         constexpr std::uint32_t kRecordLocal = 'LVAL';  // this game's own values, never shared
         constexpr std::uint32_t kRecordLocalVersion = 1;
-        constexpr std::uint32_t kRecordVersion = 2;  // 2: each value with its change stamp; 1 is still read
+        constexpr std::uint32_t kRecordVersion = 3;  // 2 (each value with a change stamp, no longer used) and 1 are still read
         constexpr std::size_t   kMaxKeyLength = 100;    // keys fit in one message with room to spare
         constexpr std::uint32_t kMaxSavedValues = 4096;
 
-        using clock = std::chrono::steady_clock;
-        // A snapshot (KN) is queued as bulk, so single changes (K) overtake it: one that arrives this soon after a
-        // change to the same key, made here or received, is older than that change and must not undo it.
-        // Check-ups and snapshots are queued as bulk and can take several seconds to drain (more when two are queued close
-        // together or urgent traffic goes first), so this is generous while staying well under the 30 s check-up.
-        constexpr auto kKeepRecentChange = std::chrono::seconds(15);
-
-        std::mutex                                g_lock;
-        std::map<std::string, std::int32_t>      g_values;
-        std::map<std::string, clock::time_point> g_changedAt;  // last change per key, not saved
-        std::map<std::string, std::int64_t>      g_stamps;     // wall clock of the last change per key, saved; missing = 0
-        std::map<std::string, std::int32_t>      g_local;      // this save's own values (ClaimCountDelta), never shared
+        std::mutex                          g_lock;
+        std::map<std::string, std::int32_t> g_values;
+        std::map<std::string, std::int32_t> g_local;  // this save's own values (ClaimCountDelta), never shared
 
         // Party counters ("count:..."): changes travel as differences (KC|), so two players counting at the same moment
         // both count; a whole value (snapshot or K|) only ever raises the counter.
@@ -43,7 +33,7 @@ namespace EAT::SharedValues
             return a_key.starts_with("count:");
         }
 
-        // Debug values (EATBench, "bench:..."): shared live, never saved, never in snapshots or check-ups.
+        // Debug values (EATBench, "bench:..."): shared live, never saved, never in the state sent to a joining player.
         bool IsTransient(std::string_view a_key)
         {
             return a_key.starts_with("bench:");
@@ -74,17 +64,11 @@ namespace EAT::SharedValues
             const std::string key(a_key.c_str());
             if (!ValidKey(key))
                 return;
-            std::int64_t stamp = 0;
             {
                 std::scoped_lock l(g_lock);
-                // Past the key's last stamp in any case: a partner whose clock runs ahead must not keep this change "older".
-                const auto it = g_stamps.find(key);
-                stamp = (std::max)(GlobalSync::NowStamp(), it == g_stamps.end() ? 0 : it->second + 1);
                 g_values[key] = a_value;
-                g_changedAt[key] = clock::now();
-                g_stamps[key] = stamp;
             }
-            Net::Queue(std::format("K|{}|{}|{}", key, a_value, stamp));
+            Net::Queue(std::format("K|{}|{}", key, a_value));
         }
 
         std::int32_t AddSharedCount(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_delta)
@@ -98,9 +82,6 @@ namespace EAT::SharedValues
                 value = (g_values[key] += a_delta);
                 if (a_delta == 0)
                     return value;
-                const auto it = g_stamps.find(key);
-                g_stamps[key] = (std::max)(GlobalSync::NowStamp(), it == g_stamps.end() ? 0 : it->second + 1);
-                g_changedAt[key] = clock::now();
             }
             Net::Queue(std::format("KC|{}|{}", key, a_delta));
             return value;
@@ -165,11 +146,7 @@ namespace EAT::SharedValues
                     continue;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
-                const auto it = g_stamps.find(key);
-                const std::int64_t stamp = it == g_stamps.end() ? 0 : it->second;
-                a_intfc->WriteRecordData(stamp);
             }
-            GlobalSync::SaveStamps(a_intfc);
             if (!a_intfc->OpenRecord(kRecordLocal, kRecordLocalVersion))
                 return;
             a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_local.size()));
@@ -183,15 +160,9 @@ namespace EAT::SharedValues
         {
             std::scoped_lock l(g_lock);
             g_values.clear();
-            g_changedAt.clear();  // Revert normally did this already; a loaded save never inherits older timestamps
-            g_stamps.clear();
             g_local.clear();
             std::uint32_t type, version, length;
             while (a_intfc->GetNextRecordInfo(type, version, length)) {
-                if (type == GlobalSync::kRecordStamps) {
-                    GlobalSync::LoadStamps(a_intfc, version);
-                    continue;
-                }
                 std::uint32_t count = 0;
                 std::string   key;
                 std::int32_t  value = 0;
@@ -208,14 +179,12 @@ namespace EAT::SharedValues
                 if (type != kRecordValues || version < 1 || version > kRecordVersion || !ReadCount(a_intfc, count))
                     continue;
                 for (std::uint32_t i = 0; i < count; ++i) {
-                    std::int64_t stamp = 0;
+                    std::int64_t stamp = 0;  // version 2 only, skipped
                     if (!ReadKey(a_intfc, key) || !a_intfc->ReadRecordData(&value, sizeof(value)))
                         break;
-                    if (version >= 2 && !a_intfc->ReadRecordData(&stamp, sizeof(stamp)))
+                    if (version == 2 && !a_intfc->ReadRecordData(&stamp, sizeof(stamp)))
                         break;
                     g_values[key] = value;
-                    if (stamp)
-                        g_stamps[key] = stamp;
                 }
             }
         }
@@ -226,92 +195,36 @@ namespace EAT::SharedValues
             {
                 std::scoped_lock l(g_lock);
                 g_values.clear();
-                g_changedAt.clear();
-                g_stamps.clear();
                 g_local.clear();
             }
-            GlobalSync::ClearStamps();
             GlobalSync::OnGameUnloaded();
         }
 
-        // "value", "value@stamp" (snapshot) or "value|stamp" (single change); stamp 0 when missing.
-        bool ParseValue(std::string_view a_text, char a_separator, std::int32_t& a_value, std::int64_t& a_stamp)
+        bool ParseValue(std::string_view a_text, std::int32_t& a_value)
         {
-            a_stamp = 0;
-            if (const auto at = a_text.find(a_separator); at != std::string_view::npos) {
-                const auto s = a_text.substr(at + 1);
-                const auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), a_stamp);
-                if (error != std::errc{} || end != s.data() + s.size() || a_stamp < 0)
-                    return false;
-                a_text = a_text.substr(0, at);
-            }
             const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_value);
             return error == std::errc{} && end == a_text.data() + a_text.size();
         }
 
-        // Scripts hear about a value only when it changes: snapshots repeat every value every 30 seconds, and replaying
-        // them would rerun OnShared (bounty journals, pages, stones) for nothing.
-        // Newest change wins: a value (snapshot or single change) older than this game's change of the key is ignored,
-        // and a snapshot sender with an older value gets ours back. Without stamps on either side: the old rule.
-        void Store(std::uint32_t a_sender, std::string_view a_key, std::string_view a_value, bool a_fromSnapshot)
+        // A change, or the leader's state for this joining game. Scripts hear about a value only when it changes. Party
+        // counters only ever go up from a whole value (their changes travel as differences, KC|).
+        void Store(std::uint32_t a_sender, std::string_view a_key, std::string_view a_value)
         {
             std::int32_t value = 0;
-            std::int64_t stamp = 0;
-            if (!ParseValue(a_value, a_fromSnapshot ? '@' : '|', value, stamp) || a_key.empty() || a_key.size() > kMaxKeyLength)
+            if (!ParseValue(a_value, value) || a_key.empty() || a_key.size() > kMaxKeyLength)
                 return;
             const std::string key(a_key);
-            if (IsCount(key)) {  // a whole counter value only ever raises ours; a lower one gets ours back
-                std::int32_t ours = 0;
-                {
-                    std::scoped_lock l(g_lock);
-                    const auto it = g_values.find(key);
-                    ours = it == g_values.end() ? 0 : it->second;
-                    if (value <= ours) {
-                        if (value < ours)
-                            Net::Queue(std::format("K|{}|{}|{}", key, ours, g_stamps[key]), a_sender);
-                        return;
-                    }
-                    g_values[key] = value;
-                    g_stamps[key] = (std::max)(g_stamps[key], stamp ? stamp : GlobalSync::NowStamp());
-                }
-                SKSE::log::info("shared counter {} {} -> {} (from {})", key, ours, value, a_sender);
-                Announce(key, value);
-                return;
-            }
+            std::int32_t      old = 0;
             {
                 std::scoped_lock l(g_lock);
-                const auto now = clock::now();
-                const auto stampIt = g_stamps.find(key);
-                const std::int64_t ours = stampIt == g_stamps.end() ? 0 : stampIt->second;
-                const auto valueIt = g_values.find(key);
-                // An unstamped value (stamp 0: an older save) is older than any stamped one, like in GlobalSync.
-                if (stamp < ours) {
-                    if (a_fromSnapshot && valueIt != g_values.end() && valueIt->second != value) {
-                        SKSE::log::info("snapshot from {}: kept shared {} = {} (changed {} ms later than their {})", a_sender, key,
-                            valueIt->second, ours - stamp, value);
-                        Net::Queue(std::format("K|{}|{}|{}", key, valueIt->second, ours), a_sender);
-                    }
+                const auto it = g_values.find(key);
+                const bool known = it != g_values.end();
+                old = known ? it->second : 0;
+                if (known && (old == value || (IsCount(key) && value < old)))
                     return;
-                }
-                if (a_fromSnapshot) {
-                    if (const auto it = g_changedAt.find(key); stamp == ours && it != g_changedAt.end() && now - it->second < kKeepRecentChange)
-                        return;
-                } else {
-                    g_changedAt[key] = now;
-                }
-                if (stamp || !a_fromSnapshot)
-                    g_stamps[key] = (std::max)(ours, stamp ? stamp : GlobalSync::NowStamp());
-                if (valueIt != g_values.end()) {
-                    if (valueIt->second == value)
-                        return;
-                    if (a_fromSnapshot)
-                        SKSE::log::info("snapshot from {}: shared {} {} -> {} (their change stamp {}, ours {})", a_sender, key,
-                            valueIt->second, value, stamp, ours);
-                    valueIt->second = value;
-                } else {
-                    g_values.emplace(key, value);
-                }
+                g_values[key] = value;
             }
+            SKSE::log::info("shared {} {} -> {} (from {})", key, old, value, a_sender);
             Announce(key, value);
         }
     }
@@ -338,7 +251,7 @@ namespace EAT::SharedValues
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
     {
-        // K|key|value|stamp  or  KN|key=value@stamp;key=value@stamp  or  KC|count:key|difference
+        // K|key|value  or  KN|key=value;key=value  or  KC|count:key|difference
         if (a_message.starts_with("KC|")) {
             const std::string_view body = std::string_view(a_message).substr(3);
             const auto             bar = body.find('|');
@@ -353,8 +266,6 @@ namespace EAT::SharedValues
             {
                 std::scoped_lock l(g_lock);
                 value = (g_values[key] += delta);
-                g_stamps[key] = (std::max)(g_stamps[key], GlobalSync::NowStamp());
-                g_changedAt[key] = clock::now();
             }
             SKSE::log::info("shared counter {} {:+} from {} -> {}", key, delta, a_sender, value);
             Announce(key, value);
@@ -362,7 +273,7 @@ namespace EAT::SharedValues
             const std::string_view body = std::string_view(a_message).substr(2);
             const auto             bar = body.find('|');
             if (bar != std::string_view::npos)
-                Store(a_sender, body.substr(0, bar), body.substr(bar + 1), false);
+                Store(a_sender, body.substr(0, bar), body.substr(bar + 1));
         } else if (a_message.starts_with("KN|")) {
             const std::string_view body = std::string_view(a_message).substr(3);
             std::size_t            pos = 0;
@@ -371,7 +282,7 @@ namespace EAT::SharedValues
                 const auto item = body.substr(pos, end - pos);
                 pos = end + 1;
                 if (const auto eq = item.find('='); eq != std::string_view::npos)
-                    Store(a_sender, item.substr(0, eq), item.substr(eq + 1), true);
+                    Store(a_sender, item.substr(0, eq), item.substr(eq + 1));
             }
         }
     }
@@ -383,8 +294,7 @@ namespace EAT::SharedValues
         for (const auto& [key, value] : g_values) {
             if (IsTransient(key))
                 continue;
-            const auto it = g_stamps.find(key);
-            auto item = std::format("{}={}@{};", key, value, it == g_stamps.end() ? 0 : it->second);
+            auto item = std::format("{}={};", key, value);
             if (chunk.size() + item.size() > Net::kMaxMessage) {
                 Net::Queue(std::move(chunk), a_to, true);
                 chunk = "KN|";

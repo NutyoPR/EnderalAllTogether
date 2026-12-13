@@ -15,7 +15,7 @@ namespace EAT::Net
     namespace
     {
         constexpr const char* kChannel = "EnderalAllTogether.Sync";
-        constexpr const char* kLeaderExport = "SkyrimTogetherGetPartyLeaderId";  // absol89 API-Together, optional
+        constexpr const char* kLeaderExport = "SkyrimTogetherGetPartyLeaderId";  // absol89's fork
         constexpr std::size_t kMaxQueued = 512;                                  // drop the oldest beyond this
         constexpr std::size_t kMaxInbox = 2048;                                  // received, not yet handled
 
@@ -117,6 +117,11 @@ namespace EAT::Net
             return false;
         }
         g_getLeader = reinterpret_cast<GetPartyLeaderId>(REX::W32::GetProcAddress(exe, kLeaderExport));
+        if (!g_getLeader) {
+            SKSE::log::warn("this Skyrim Together build doesn't report the party leader ({}): staying inactive", kLeaderExport);
+            g_api = nullptr;
+            return false;
+        }
         g_onMessage = std::move(a_onMessage);
         g_onPeer = std::move(a_onPeer);
         g_channel = g_api->RegisterChannel(kChannel, OnMessage, OnPartyChanged);
@@ -125,8 +130,7 @@ namespace EAT::Net
             g_api = nullptr;
             return false;
         }
-        SKSE::log::info("connected to Skyrim Together, channel {}; party leader {}", kChannel,
-            g_getLeader ? "reported by Skyrim Together" : "not exported by this build, using the lowest player ID");
+        SKSE::log::info("connected to Skyrim Together, channel {}", kChannel);
         return true;
     }
 
@@ -152,12 +156,6 @@ namespace EAT::Net
         if (queue.size() >= kMaxQueued)
             queue.pop_front();
         queue.push_back({ a_to, std::move(a_message) });
-    }
-
-    bool HasBulkQueued()
-    {
-        std::scoped_lock l(g_lock);
-        return !g_bulk.empty();
     }
 
     void ClearOutbox()
@@ -249,10 +247,7 @@ namespace EAT::Net
         const auto self = LocalId();
         if (!self)
             return true;
-        if (const auto leader = LeaderId())
-            return leader == self;
-        std::scoped_lock l(g_lock);  // the peer list can change on Skyrim Together's thread: check it under the lock
-        return g_peers.empty() || *g_peers.begin() > self;
+        return LeaderId() == self;
     }
 
     void RefreshReference()

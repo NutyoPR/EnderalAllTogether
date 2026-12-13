@@ -239,12 +239,6 @@ namespace EAT::Party
         }
 
         // A companion's reaction in this player's conversation: the others show the same message.
-        void ShareSympathy(RE::StaticFunctionTag*, RE::Actor* a_actor, std::int32_t a_change)
-        {
-            if (a_actor && a_change != 0)
-                Net::Queue(std::format("Y|{:X}|{}", a_actor->GetFormID(), a_change));
-        }
-
         // Music a broken sequence left behind (scripts add music types and only their own ending removes them, and the
         // game keeps them in the save): remove everything queued; the game then picks the music for where you are.
         // The queue holds the engine's music interface: only entries the game's own type information confirms as music
@@ -370,7 +364,6 @@ namespace EAT::Party
         a_vm->RegisterFunction("InCoop", kScript, InCoop, kFast);
         a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease, kFast);
         a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel, kFast);
-        a_vm->RegisterFunction("ShareSympathy", kScript, ShareSympathy, kFast);
         a_vm->RegisterFunction("ShareMountReset", kScript, ShareMountReset, kFast);
         a_vm->RegisterFunction("ShareSlowTime", kScript, ShareSlowTime, kFast);
         a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
@@ -458,19 +451,6 @@ namespace EAT::Party
         } else if (a_message == "X|release") {
             SKSE::log::info("partner released from a scene: releasing here too");
             RunRelease("Release");
-        } else if (a_message.starts_with("Y|")) {
-            const auto bar = a_message.find('|', 2);
-            if (bar == std::string::npos)
-                return;
-            RE::FormID   id = 0;
-            std::int32_t change = 0;
-            const auto   idText = std::string_view(a_message).substr(2, bar - 2);
-            const auto   changeText = std::string_view(a_message).substr(bar + 1);
-            if (std::from_chars(idText.data(), idText.data() + idText.size(), id, 16).ec != std::errc{} ||
-                std::from_chars(changeText.data(), changeText.data() + changeText.size(), change).ec != std::errc{} || change == 0)
-                return;
-            if (const auto actor = RE::TESForm::LookupByID<RE::Actor>(id))
-                Papyrus::Call("ShowSympathy", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor), static_cast<std::int32_t>(change)));
         } else if (a_message.starts_with("T|")) {
             // T|marker, or T|marker|cell|worldspace|x|y|z|angle z (ShareTravel)
             std::vector<std::string_view> parts;

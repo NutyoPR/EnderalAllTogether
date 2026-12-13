@@ -9,8 +9,8 @@ namespace EAT
 {
     enum class SyncMode
     {
-        kRelationship,  // changes only in dialogue: share the difference; a check-up copies the reference's value
-        kCounter,       // goes up on one machine (pickups, reading, talking): share the difference; check-up keeps the max
+        kRelationship,  // changes only in dialogue: share the difference; a joining player takes the leader's value
+        kCounter,       // goes up on one machine (pickups, reading, talking): share the difference; never goes down
         kSet,           // story choices and one-time flags: share the new value
         kMax            // counters that may count on both machines (boss deaths): keep the higher value
     };
@@ -22,8 +22,8 @@ namespace EAT
     };
 
     inline constexpr std::array<SyncEntry, 128> kSyncList{ {
-        // Relationships. Companions' sympathy and flirt counters aren't synced: the party makes choices together and
-        // the leader picks them; every game still shows "<name> approves/dislikes" (Party, ShareSympathy).
+        // Relationships. Companions' sympathy and flirt counters aren't synced: the leader does the talking (Skyrim
+        // Together's rules), so the leader's save has them.
         { "_00E_FS_NQR_RhalataMistrust", SyncMode::kRelationship },  // Rhalata's mistrust (relationship-like)
         // Quest counters
         { "_00E_Ark_NQ_Kor_NotesFound", SyncMode::kCounter },  // notes found

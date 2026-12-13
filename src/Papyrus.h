@@ -12,7 +12,7 @@ namespace EAT::Papyrus
     inline constexpr const char* kScript = "EnderalAllTogether";
 
     // Watchdog: how often the plugin calls each Papyrus function. A call that runs away (a loop re-applying the same state,
-    // like the objectives every check-up) shows in the log within a minute instead of as a slow script engine.
+    // the same objectives over and over) shows in the log within a minute instead of as a slow script engine.
     namespace Detail
     {
         inline std::mutex                                     g_countLock;

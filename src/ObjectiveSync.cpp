@@ -4,7 +4,6 @@
 #include <array>
 #include <cctype>
 #include <charconv>
-#include <chrono>
 #include <format>
 #include <string_view>
 #include <unordered_map>
@@ -38,17 +37,9 @@ namespace EAT::ObjectiveSync
         std::vector<Watched>                            g_objectives;
         std::unordered_map<std::uint64_t, std::size_t>  g_index;
         std::unordered_map<std::uint64_t, std::uint8_t> g_pending;  // from the party, for quests not running here yet
-        // A party state handed to Papyrus, and when: until it has applied, the old state here isn't a change to report,
-        // and the same state arriving again (every check-up) isn't handed over again. With a busy script engine one
-        // apply can take seconds; re-sending all of them every 30 s piled up faster than Papyrus worked them off.
-        struct FromParty
-        {
-            std::chrono::steady_clock::time_point at;
-            std::uint8_t                          state;
-        };
-        std::unordered_map<std::uint64_t, FromParty> g_fromParty;
-        constexpr auto kApplyGrace = std::chrono::seconds(3);
-        constexpr auto kReapplyAfter = std::chrono::seconds(90);  // still not applied then: try once more
+        // Party states handed to Papyrus and not applied yet: until then the old state here isn't a change to report,
+        // and the same state arriving again isn't handed over twice.
+        std::unordered_map<std::uint64_t, std::uint8_t> g_fromParty;
 
         std::uint64_t KeyOf(RE::FormID a_quest, std::uint16_t a_index)
         {
@@ -103,18 +94,11 @@ namespace EAT::ObjectiveSync
                     pending = a_state;
                 return;
             }
-            const auto now = std::chrono::steady_clock::now();
-            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second.state) >= Rank(a_state)) {
-                if (now - sent->second.at < kReapplyAfter)
-                    return;  // already on its way through Papyrus
-                SKSE::log::warn("objective {} ({:X}) #{}: the party's state {} still isn't applied here after {} s (quest stage {}, here {}): "
-                                "trying again", quest->GetFormEditorID(), a_questId, a_index, a_state,
-                    std::chrono::duration_cast<std::chrono::seconds>(kReapplyAfter).count(), quest->GetCurrentStageID(),
-                    objective->state.underlying());
-            }
+            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second) >= Rank(a_state))
+                return;  // already on its way through Papyrus
             if (const auto it = g_index.find(key); it != g_index.end())
                 g_objectives[it->second].last = a_state;  // what the party sent is not a change made here: don't send it back
-            g_fromParty[key] = { now, a_state };
+            g_fromParty[key] = a_state;
             ApplyNow(quest, a_index, a_state);
         }
 
@@ -171,15 +155,13 @@ namespace EAT::ObjectiveSync
     void Poll()
     {
         const bool share = Net::HasPeers();
-        const auto now = std::chrono::steady_clock::now();
         for (auto& watched : g_objectives) {
             const std::uint8_t state = watched.objective->state.underlying();
             if (watched.last == state)
                 continue;
             const auto key = KeyOf(watched.quest->GetFormID(), watched.objective->index);
             // A party update still on its way through Papyrus: don't take the old state for a change.
-            if (const auto from = g_fromParty.find(key);
-                from != g_fromParty.end() && Rank(state) < Rank(watched.last) && now - from->second.at < kApplyGrace)
+            if (const auto from = g_fromParty.find(key); from != g_fromParty.end() && Rank(state) < Rank(from->second))
                 continue;
             const bool forward = Rank(state) > Rank(watched.last);
             watched.last = state;
@@ -197,7 +179,7 @@ namespace EAT::ObjectiveSync
                 if (Rank(it->second) > Rank(objective->state.underlying())) {
                     if (const auto known = g_index.find(it->first); known != g_index.end())
                         g_objectives[known->second].last = it->second;
-                    g_fromParty[it->first] = { std::chrono::steady_clock::now(), it->second };
+                    g_fromParty[it->first] = it->second;
                     ApplyNow(quest, index, it->second);
                 }
                 it = g_pending.erase(it);
@@ -208,7 +190,7 @@ namespace EAT::ObjectiveSync
         // Party states that have applied here: nothing more to wait for (keeps the map to what's still on its way).
         std::erase_if(g_fromParty, [](const auto& a_entry) {
             const auto it = g_index.find(a_entry.first);
-            return it == g_index.end() || Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second.state);
+            return it == g_index.end() || Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second);
         });
     }
 

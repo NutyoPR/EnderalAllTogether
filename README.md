@@ -18,6 +18,12 @@ Waves*, so you can look them up in the console (`sqv MQ04`) if something seems o
   On any other Skyrim Together build the sync plugin stays inactive; the script fixes still work.
 - **Every player** in the party needs the mod, same version.
 
+## How to play
+Play by Skyrim Together's rules, the mod is built around them:
+- Always play together, and keep the same party leader for the whole playthrough.
+- The leader talks to quest NPCs, makes the story choices and picks up quest items.
+- Everyone else can fight, clear dungeons, solve puzzles and collect things, that all counts for the party.
+
 ## Installation
 1. Install with your mod manager and let it **load after Skyrim Together**. It replaces Skyrim Together's menu logo and
    its quest patch plugin, so it has to win those conflicts.
@@ -42,10 +48,8 @@ Waves*, so you can look them up in the console (`sqv MQ04`) if something seems o
 - **Counters:** collection quests (artifacts, black stones, clues, pages and similar) count for the whole party, and
   nothing counts twice when two players pick something up at once.
 - **Choices:** story decisions, people spared, sides taken and world state are the same for everyone.
-- **Catching up:** a player who joins mid-game is brought up to date with everything the party did. Loading an older
-  save can't roll the party back, the newest change always wins.
-- **Companions:** everyone sees when a companion approves or disapproves. The sympathy values themselves aren't synced,
-  so if you talk to a companion alone they can drift apart between saves.
+- **Joining:** a player who joins, or loads a save while in the party, gets the leader's state.
+- **Companions:** sympathy isn't synced. The leader does the talking, so the leader's save is the one that counts.
 
 ### Scenes and travel
 - When a cutscene, vision or fade releases the player on one game, it releases everyone. No more black screen or frozen
@@ -148,11 +152,9 @@ bIgnoreMemoryLimit = false
 - Skyrim 1.7 needs Papyrus Tweaks NG 4.2.1 or newer. Keep `bLoadDebugInformation=1` in the game's ini.
 
 ## How the sync works
-- The party leader's game is the reference. It brings joining players up to date and sends a check-up every 30
-  seconds, so a lost message can't leave the games different for long.
-- Every shared value remembers when it last changed (kept in the save). A check-up never overwrites a newer change, no
-  matter who leads, so a reconnect can't roll the party back.
-- Counters share the difference ("+1 page"), so both players' finds count and nothing is counted twice.
+- Every change is sent to the party the moment it happens: a choice, a counter going up, an objective, a shared value.
+- A player who joins, or loads a save while in the party, asks the leader for the party's state and takes it as it is.
+  Counters never go down.
 - Messages go only to party members through Skyrim Together's plugin API, packed together and kept under the server's
   rate limit. A change usually reaches the others within a few frames plus ping.
 - What is and isn't synced, with the reason for each, is listed in `src/SyncList.h`.
@@ -166,13 +168,14 @@ bIgnoreMemoryLimit = false
 ## Known limitations
 - Some issues can only be fixed in Skyrim Together itself, for example NPCs starting a conversation with every player at
   once. We're working on that.
-- Companion sympathy can differ between players (see above).
+- Playing apart, or switching leaders mid-playthrough, isn't supported. Skyrim Together doesn't support it either.
 - Only tested on Skyrim 1.7.104 with Enderal 2.1.4.
 
 ## FAQ
 **Nothing syncs.**
 Open `Documents/My Games/Skyrim Special Edition/SKSE/EnderalAllTogether.log`. If it says *Skyrim Together plugin API
-not found*, you're not running Skyrim Together from absol89's fork.
+not found* or *doesn't report the party leader*, you're not running a current Skyrim Together build from absol89's
+fork.
 
 **The log says a global was "not found, not synced".**
 Harmless. That variable doesn't exist in your Enderal version, so there's nothing to sync.

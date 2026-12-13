@@ -58,9 +58,6 @@ Function ShareFrenzy(Actor akVictim, Actor akTarget, Float afDamageMult, Int aiS
 Actor[] Function ApplyVisionStart(FormList akRefs, FormList akFreeze) global native
 Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global native
 
-; A companion reacted to the player in dialogue: the party's games show the same "<name> approves/dislikes".
-Function ShareSympathy(Actor akActor, Int aiChange) global native
-
 
 ; Makes the rest of the current event (and everything it calls) run its natives the normal way, one frame each, even
 ; with Papyrus Tweaks' bSpeedUpNativeCalls on: for handlers whose order matters. Without Papyrus Tweaks it does
@@ -167,14 +164,6 @@ Function FrenzyFromPartner(Actor akVictim, Actor akTarget, Float afDamageMult, I
 	If akTarget && !akTarget.IsDead()
 		Utility.Wait(0.2)
 		akVictim.StartCombat(akTarget)
-	EndIf
-EndFunction
-
-; A party member's conversation changed a companion's sympathy: show the message here too (the value is synced).
-Function ShowSympathy(Actor akActor, Int aiChange) global
-	_00E_SympathyControl kSympathy = _00E_PlayerFunctions.GetSympathyControl()
-	If kSympathy && akActor
-		kSympathy.ShowSympathyFeedback(akActor, aiChange)
 	EndIf
 EndFunction
 

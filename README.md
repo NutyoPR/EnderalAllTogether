@@ -19,10 +19,7 @@ Waves*, so you can look them up in the console (`sqv MQ04`) if something seems o
 - **Every player** in the party needs the mod, same version.
 
 ## How to play
-Play by Skyrim Together's rules, the mod is built around them:
-- Always play together, and keep the same party leader for the whole playthrough.
-- The leader talks to quest NPCs, makes the story choices and picks up quest items.
-- Everyone else can fight, clear dungeons, solve puzzles and collect things, that all counts for the party.
+https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ## Installation
 1. Install with your mod manager and let it **load after Skyrim Together**. It replaces Skyrim Together's menu logo and

@@ -27,7 +27,6 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 2. Enable `EnderalAllTogether.esp` after `Enderal - Forgotten Stories.esm`. It's a light plugin (no load order slot).
 3. Keep `SkyrimTogetherQuestPatches.esp` enabled. Skyrim Together expects it, but the original patches a Skyrim scene
    that doesn't exist in Enderal, so this mod ships an empty one to replace it.
-4. Optional but recommended: Papyrus Tweaks NG with the settings below.
 
 ## Feature set
 

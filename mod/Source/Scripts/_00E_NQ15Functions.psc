@@ -1,4 +1,4 @@
-Scriptname _00E_NQ15Functions extends Quest  Conditional
+Scriptname _00E_NQ15Functions extends Quest  Conditional Hidden
 
 Import Utility
 

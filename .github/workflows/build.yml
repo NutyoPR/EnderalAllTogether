@@ -15,6 +15,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
+      - name: Check script user flags (a gap crashes Open Papyrus)
+        run: python -I tools/pex_flaggaps.py mod/Scripts
       - uses: ilammy/msvc-dev-cmd@v1
       - uses: lukka/run-vcpkg@v11
         with:

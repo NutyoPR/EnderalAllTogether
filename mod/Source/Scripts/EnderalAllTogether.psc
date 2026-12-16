@@ -1,4 +1,4 @@
-Scriptname EnderalAllTogether Native Hidden
+Scriptname EnderalAllTogether Hidden
 {Enderal AllTogether: shares small bits of world state with your Skyrim Together party (see EnderalAllTogether.dll).
 Without the plugin the native functions are unbound: IsLoaded() then returns False and scripts leave things alone.}
 

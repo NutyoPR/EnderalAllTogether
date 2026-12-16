@@ -15,24 +15,7 @@ import pex_stubs  # noqa: E402
 
 def user_flags(data):
     """Bit index -> flag name, read from the header (before the objects)."""
-    r = pex_stubs.Reader(data)
-    if r.take("I") != 0xFA57C0DE:
-        raise ValueError("not a pex")
-    r.take("BBHQ")
-    for _ in range(3):
-        r.wstring()
-    strings = [r.wstring() for _ in range(r.take("H"))]
-    if r.take("B"):  # debug info
-        r.take("Q")
-        for _ in range(r.take("H")):
-            r.take("HHHB")
-            lines = r.take("H")
-            r.p += 2 * lines
-    flags = {}
-    for _ in range(r.take("H")):
-        name = strings[r.take("H")]
-        flags[r.take("B")] = name
-    return flags
+    return pex_stubs.read_header(pex_stubs.Reader(data))[1]
 
 
 def main():

@@ -83,7 +83,7 @@ Function ShowTravelMenu()
 		STR_TravelTo(_00E_FastTravel_Ark_Marker_CapitalCity_Graveyard)
 	ElseIf iListButton == 8
 		STR_TravelTo(_00E_FastTravel_Ark_Marker_CapitalCity_UndercityEntrance)
-	Elseif iListButton == 09
+	Elseif iListButton == 9
 		STR_TravelTo(_00E_FastTravel_Ark_Marker_CapitalCity_UndercityBarracks)
 	Elseif iListButton == 10
 		STR_TravelTo(_00E_FastTravel_Ark_Marker_CapitalCity_UndercityMarketplace)

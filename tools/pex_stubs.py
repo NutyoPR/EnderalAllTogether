@@ -75,17 +75,15 @@ class Reader:
         return s
 
 
-def parse(data):
-    r = Reader(data)
+def read_header(r):
+    """Reads a .pex header up to the objects: returns the string table and the user flags (bit index -> name)."""
     if r.take("I") != 0xFA57C0DE:
         raise ValueError("not a pex")
     r.take("BBHQ")
     for _ in range(3):
         r.wstring()
     strings = [r.wstring() for _ in range(r.take("H"))]
-    s = lambda: strings[r.take("H")]
-
-    if r.take("B"):
+    if r.take("B"):  # debug info
         r.take("Q")
         for _ in range(r.take("H")):
             r.take("HHHB")
@@ -93,8 +91,15 @@ def parse(data):
             r.p += 2 * lines
     user_flags = {}
     for _ in range(r.take("H")):
-        name = s()
+        name = strings[r.take("H")]
         user_flags[r.take("B")] = name
+    return strings, user_flags
+
+
+def parse(data):
+    r = Reader(data)
+    strings, user_flags = read_header(r)
+    s = lambda: strings[r.take("H")]
 
     def vardata():
         t = r.take("B")

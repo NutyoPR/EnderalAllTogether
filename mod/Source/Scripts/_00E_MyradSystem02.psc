@@ -68,7 +68,7 @@ Function CallLocationList()
 		PortPlayer(FrostcliffDestination)
 	ElseIf iListButton == 8
 		PortPlayer(DunehomeDestination)
-	Elseif iListButton == 09
+	Elseif iListButton == 9
 		PortPlayer(QuellwachtDestination)
 	Elseif iListButton == 10
 		PortPlayer(MisthomeDestination)

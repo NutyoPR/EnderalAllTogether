@@ -21,7 +21,7 @@ namespace EAT
         SyncMode         mode;
     };
 
-    inline constexpr std::array<SyncEntry, 128> kSyncList{ {
+    inline constexpr auto kSyncList = std::to_array<SyncEntry>({
         // Relationships. Companions' sympathy and flirt counters aren't synced: the leader does the talking (Skyrim
         // Together's rules), so the leader's save has them.
         { "_00E_FS_NQR_RhalataMistrust", SyncMode::kRelationship },  // Rhalata's mistrust (relationship-like)
@@ -153,5 +153,5 @@ namespace EAT
         { "_00E_ButcherOfArk10Read", SyncMode::kSet },  // Butcher of Ark volume read (stops double counting)
         // Counted on every machine
         { "NQ29_MythicalCreaturesSlain", SyncMode::kMax },  // mythical creatures slain (boss deaths can count on both machines)
-    } };
+    });
 }

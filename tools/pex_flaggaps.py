@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fails if a compiled .pex has a gap in its user flag table. Caprica writes only the user flags a script uses, so a
-script that is Conditional but not Hidden gets flag 1 with nothing at bit 0. Vanilla doesn't mind; Open Papyrus leaves
+script that is Conditional but not Hidden gets flag 1 with nothing at bit 0. Vanilla doesn't mind; Open Papyrus before 1.1.1 leaves
 the gap empty and the game's conditional check (GetVMQuestVariable) aborts on it the first time it runs. The fix is
 in the .psc: add Hidden to the Scriptname line, as the Creation Kit's compiler always writes both.
 

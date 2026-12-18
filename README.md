@@ -85,6 +85,7 @@ Requires `EnderalAllTogether.esp`.
 ### Quests
 | Quest | What changes in co-op |
 |---|---|
+| `MQ02` *The Void* | The walk to Ark ends when the leader gets there, with Jespar. Before, a partner running ahead froze the leader's controls on the road while Jespar teleported off to the gate without them. |
 | `MQ03` *The First Steps* | The bench scene releases every player. |
 | `MQ04` *Taming the Waves* | What one player saves is saved for everyone, so no game destroys something another player saved. The combat music ends for everyone. |
 | `MQ11c` *A Song in the Silence* | The quest item only goes to whoever picked it up and is gone for everyone after. |

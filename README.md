@@ -62,12 +62,12 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ### Combat
 - Abilities no longer slow time, because slowing time on one game desyncs everyone. The target selection of Eldritch
-  Blood, Ghostwalk and Skyfall now happens in real time; everything else about them is unchanged.
+  Blood and Skyfall now happens in real time; everything else about them is unchanged.
 - Fast Reflexes and Steadfast (Keeper) used to slow time. They now give 2 seconds of half damage and no stagger, at the
   same moments as before (blocking a power attack, getting hit below 15% health).
 - Eye of the Storm still slows time, on every player's game at once, and speeds back up for everyone together.
-- Eldritch Blood works on every enemy, no matter which player's game runs that enemy. Eldritch Blood and Ghostwalk never
-  mark another player.
+- Eldritch Blood works on every enemy, no matter which player's game runs that enemy. Eldritch Blood never marks
+  another player.
 - Kill moves stay off while in a party. They break both actors on the other players' games, and loading a save used to
   turn them back on.
 

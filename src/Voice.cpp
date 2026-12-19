@@ -37,6 +37,7 @@ namespace EAT::Voice
             std::string       text;
             std::string       voice;
             bool              actor = false;  // a scene line of an NPC, not a talking activator's
+            bool              first = true;   // the line's first response; the rest follow it
             clock::time_point notBefore{};
         };
 
@@ -183,11 +184,19 @@ namespace EAT::Voice
             const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_line.speaker);
             if (!speaker || !speaker->Get3D())  // not loaded here: the partner isn't near it, nothing to hear
                 return;
-            if (a_line.actor) {
-                if (SpokeHereRecently(a_line.speaker, a_line.info))
+            if (a_line.actor && a_line.first) {
+                // Decided once per line: its other responses go with the first, so a line isn't half played when the
+                // NPC goes quiet between two of them.
+                const auto dropRest = [&a_line] {
+                    std::erase_if(g_queue, [&a_line](const Line& a_other) { return a_other.speaker == a_line.speaker && a_other.info == a_line.info && !a_other.first; });
+                };
+                if (SpokeHereRecently(a_line.speaker, a_line.info)) {
+                    dropRest();
                     return;  // this game's scene spoke it: nothing missing
+                }
                 if (IsTalking(speaker->As<RE::Actor>())) {
                     SKSE::log::info("voice relay: partner's {:X} line {:X} not played, the NPC is talking here", a_line.speaker, a_line.info);
+                    dropRest();
                     return;
                 }
                 SKSE::log::info("voice relay: partner's {:X} line {:X} wasn't spoken here, playing it", a_line.speaker, a_line.info);
@@ -274,7 +283,7 @@ namespace EAT::Voice
             if (!response)
                 continue;
             g_queue.push_back({ speakerId, infoId, response->text.c_str() ? response->text.c_str() : "",
-                response->voice.c_str() ? response->voice.c_str() : "", actor, notBefore });
+                response->voice.c_str() ? response->voice.c_str() : "", actor, count == 0, notBefore });
             ++count;
         }
         while (g_queue.size() > kMaxQueued)

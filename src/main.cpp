@@ -1,13 +1,18 @@
 // Enderal AllTogether: keeps Enderal's story state the same for everyone in a Skyrim Together party.
-// Requires Skyrim Together built from absol89's API-Together fork, which provides the plugin API.
+// The party sync needs Skyrim Together built from absol89's API-Together fork, which provides the plugin API. Without
+// it (or alone) only the script helpers run: Papyrus natives and the vision work queue.
 //
 //   Net           messages to/from the party through Skyrim Together; who the reference (leader) is
 //   SyncList      which global variables are shared, and how
 //   GlobalSync    relationships, quest counters, story choices
-//   SharedValues  small shared values for patched scripts (house furniture), kept in the save
+//   SharedValues  small shared values for patched scripts (house furniture), kept in the save; tavern game heartbeat
 //   ObjectiveSync quest objectives shown, completed or failed outside stage fragments
-//   Party         scenes and travel: one machine places NPCs, releases and Myrad trips are shared, unstuck key
-//   Voice         lines spoken by talking activators (a painting), which Skyrim Together doesn't relay
+//   Party         scenes and travel: one machine places NPCs, releases and Myrad trips are shared, unstuck
+//   Voice         lines Skyrim Together doesn't get across: talking activators (a painting), dropped scene lines
+//   Vision        what a vision's start and end change in the world, done on the main thread
+//   Keys          the unstuck key (and the debug bench key)
+//   Work          state changes natives ask for from script threads, run on the main thread
+//   Papyrus       calls into EnderalAllTogether.psc
 //
 // Joining: a game that loads a save in a party, or joins one, asks the leader for the party's state ("R") and takes
 // it as it is: the leader's game is the reference. After that every change is sent the moment it happens. Playing by
@@ -40,11 +45,15 @@ namespace
     steady_clock::time_point   g_lastNetTick{};  // main thread
     std::atomic<std::uint32_t> g_loggedLeader{ 0 };
     bool                       g_hadPeers = false;  // main thread: last tick's HasPeers()
+    bool                       g_onMainMenu = false;  // main thread: last frame's main menu state
 
-    void AddTask(std::function<void()> a_task)
+    bool AddTask(std::function<void()> a_task)
     {
-        if (const auto tasks = SKSE::GetTaskInterface())
-            tasks->AddTask(std::move(a_task));
+        const auto tasks = SKSE::GetTaskInterface();
+        if (!tasks)
+            return false;
+        tasks->AddTask(std::move(a_task));
+        return true;
     }
 
     // The leader answers a joining player with its whole state.
@@ -101,8 +110,9 @@ namespace
         if (EAT::GlobalSync::InGame()) {
             EAT::ObjectiveSync::Poll();
             EAT::Party::Tick();
+            EAT::SharedValues::Tick();
+            EAT::Voice::Tick();
         }
-        EAT::Voice::Tick();
         EAT::Net::Pump();
         EAT::Papyrus::CheckCallRates();
         const auto leader = EAT::Net::LeaderId();
@@ -123,12 +133,29 @@ namespace
     // Main thread, every frame, menus included (a gameplay-only hook would stop while a menu is open).
     void Frame()
     {
-        EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
-        EAT::Net::RefreshPeers();      // for ShareTravel on script threads
-        EAT::Net::DrainInbox();        // always: received messages, in order
+        const bool connected = EAT::Net::IsConnected();
+        if (connected) {
+            EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
+            EAT::Net::RefreshPeers();      // for ShareTravel on script threads
+        }
+        // Quitting to the main menu loads nothing, so neither kPreLoadGame nor the co-save revert comes: the old game
+        // ends when the main menu opens, and the party's messages wait for the next one (Dispatch). Only when it opens:
+        // a new game (or a load) can begin while it's still open.
+        const auto ui = RE::UI::GetSingleton();
+        const bool onMainMenu = ui && ui->IsMenuOpen(RE::MainMenu::MENU_NAME);
+        const bool mainMenuOpened = onMainMenu && !g_onMainMenu;
+        g_onMainMenu = onMainMenu;
+        if (mainMenuOpened && EAT::GlobalSync::InGame()) {
+            SKSE::log::info("back on the main menu");
+            EAT::GlobalSync::OnGameUnloaded();
+        }
+        if (connected)
+            EAT::Net::DrainInbox();  // in menus too: received messages, in order (Dispatch drops them outside a game)
         if (!InWorld())
             return;
-        EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame
+        EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
+        if (!connected)
+            return;
         const auto now = steady_clock::now();
         if (now - g_lastNetTick < kNetPeriod)
             return;
@@ -142,11 +169,14 @@ namespace
     {
         for (;;) {
             std::this_thread::sleep_for(4ms);  // well under a frame even at 144 fps
-            if (!g_frameQueued.exchange(true))
-                AddTask([] {
-                    Frame();
-                    g_frameQueued = false;  // after: never twice in the same frame
-                });
+            if (g_frameQueued.exchange(true))
+                continue;
+            const bool queued = AddTask([] {
+                Frame();
+                g_frameQueued = false;  // after: never twice in the same frame
+            });
+            if (!queued)
+                g_frameQueued = false;  // no task interface (yet): try again next time
         }
     }
 }
@@ -166,19 +196,22 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::ObjectiveSync::Init();
             EAT::Keys::Install();
             EAT::Voice::Install();
-            if (EAT::Net::Connect(
-                    [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
-                    [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
-                        if (!a_joined)
-                            AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });
-                    }))
-                std::thread(Worker).detach();
+            EAT::Net::Connect(
+                [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
+                [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
+                    if (!a_joined)
+                        AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });
+                });
+            // Also without Skyrim Together: the vision natives wait for the work queue, which Frame() runs.
+            std::thread(Worker).detach();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            EAT::Work::Clear();
             EAT::GlobalSync::OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
+            if (a_msg->data)  // the load worked (a failed one leaves the game on the main menu)
+                OnGameLoaded();
+            break;
         case SKSE::MessagingInterface::kNewGame:
             OnGameLoaded();
             break;

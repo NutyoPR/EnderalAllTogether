@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <format>
 #include <string_view>
 #include <unordered_map>
@@ -12,6 +11,7 @@
 
 #include "Net.h"
 #include "Papyrus.h"
+#include "Parse.h"
 
 namespace EAT::ObjectiveSync
 {
@@ -100,13 +100,6 @@ namespace EAT::ObjectiveSync
                 g_objectives[it->second].last = a_state;  // what the party sent is not a change made here: don't send it back
             g_fromParty[key] = a_state;
             ApplyNow(quest, a_index, a_state);
-        }
-
-        template <class T>
-        bool Parse(std::string_view a_text, T& a_out, int a_base = 10)
-        {
-            const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out, a_base);
-            return error == std::errc{} && end == a_text.data() + a_text.size();
         }
     }
 
@@ -212,8 +205,8 @@ namespace EAT::ObjectiveSync
                 std::uint16_t index = 0;
                 std::uint8_t  state = 0;
                 if (colon == std::string_view::npos || equals == std::string_view::npos || equals < colon ||
-                    !Parse(item.substr(0, colon), questId, 16) || !Parse(item.substr(colon + 1, equals - colon - 1), index) ||
-                    !Parse(item.substr(equals + 1), state))
+                    !ParseNumber(item.substr(0, colon), questId, 16) || !ParseNumber(item.substr(colon + 1, equals - colon - 1), index) ||
+                    !ParseNumber(item.substr(equals + 1), state))
                     continue;
                 Receive(questId, index, state);
             }
@@ -226,8 +219,8 @@ namespace EAT::ObjectiveSync
         RE::FormID    questId = 0;
         std::uint16_t index = 0;
         std::uint8_t  state = 0;
-        if (!Parse(text.substr(2, first - 2), questId, 16) || !Parse(text.substr(first + 1, second - first - 1), index) ||
-            !Parse(text.substr(second + 1), state))
+        if (!ParseNumber(text.substr(2, first - 2), questId, 16) || !ParseNumber(text.substr(first + 1, second - first - 1), index) ||
+            !ParseNumber(text.substr(second + 1), state))
             return;
         Receive(questId, index, state);
     }

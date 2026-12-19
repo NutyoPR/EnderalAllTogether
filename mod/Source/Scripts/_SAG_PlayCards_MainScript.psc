@@ -633,7 +633,8 @@ ObjectReference Property BeeHive Auto
 ; The player's game shares, through EnderalAllTogether.ShareValue:
 ;   tg:game  1 cards, 2 dice        tg:opp   the opponent's form ID
 ;   tg:host  a token while a game runs, 0 when it's over
-;   tg:beat  a counter every few seconds while it runs (a crashed or gone player's game unlocks after 20 s)
+;   tg:beat  a counter every few seconds while it runs, sent by the plugin (scripts don't run while the game's
+;            message boxes are open); a crashed or gone player's game unlocks after 20 s
 ;   tg:g0..  which card, die, coin or purse of each group lies on the table (index + 1, 0 = none)
 ;   tg:step  what just happened (sequence * 100 + code), with its numbers in tg:n1 and tg:n2 (sent first)
 ; Those values arrive in the partners' games through EnderalAllTogether.OnShared, which calls EATOnShared here (on
@@ -653,8 +654,6 @@ int iEATStartGold
 bool bEATHosting
 int iEATHostToken
 int iEATSeq
-int iEATBeat
-float fEATLastBeatSent
 ; a partner playing
 int iEATPartnerHost
 float fEATPartnerBeat
@@ -689,8 +688,7 @@ Function EATHostStart(int aiGame, ObjectReference akOpponent)
 	EndIf
 	bEATHosting = true
 	EATHostClear()
-	EnderalAllTogether.ShareValue("tg:host", iEATHostToken)
-	fEATLastBeatSent = 0.0
+	EnderalAllTogether.ShareValue("tg:host", iEATHostToken) ; the plugin sends the beat while this is set
 	EATKeepUpdating()
 EndFunction
 
@@ -748,7 +746,9 @@ EndFunction
 
 ; True while a party member's game runs at a gambling table: the tables are theirs until it ends.
 Bool Function EATPartnerPlaying()
-	return iEATPartnerHost != 0 && Utility.GetCurrentRealTime() - fEATPartnerBeat < EAT_HOST_TIMEOUT
+	; Real time starts at 0 with every game launch: a beat from before (a save made while the partner played) is no beat.
+	float fNow = Utility.GetCurrentRealTime()
+	return iEATPartnerHost != 0 && fNow >= fEATPartnerBeat && fNow - fEATPartnerBeat < EAT_HOST_TIMEOUT
 EndFunction
 
 Function EATOnShared(String asKey, int aiValue)
@@ -1016,13 +1016,7 @@ EndFunction
 
 Event OnUpdate()
 	bEATUpdating = false
-	float fNow = Utility.GetCurrentRealTime()
 	If bEATHosting
-		If fNow - fEATLastBeatSent >= 3.0
-			fEATLastBeatSent = fNow
-			iEATBeat += 1
-			EnderalAllTogether.ShareValue("tg:beat", iEATBeat)
-		EndIf
 		EATHideOthers(true)
 	EndIf
 	If bEATWatching

@@ -51,6 +51,8 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 - When a cutscene, vision or fade releases the player on one game, it releases everyone. No more black screen or frozen
   controls for whoever wasn't the leader.
 - NPCs placed by a scene are placed on one game only, so they don't freeze in place.
+- Story scenes are heard by everyone. If your game skips an NPC's line in a scene, you get the leader's, with voice and
+  subtitles.
 - **Myrad flights** take the whole party. The flight plays on the leader's game, everyone else's game loads the
   destination at the same time. When the leader lands, the flight animation also ends on everyone else's copy of the
   leader (before, they kept flying off into the distance until they reconnected).
@@ -117,6 +119,8 @@ Press **End** (change it in `SKSE/Plugins/EnderalAllTogether.ini`) when somethin
 in gameplay, not in menus or chat. It:
 - releases you from a scene that didn't let go (controls, camera, fades)
 - fades the screen back in after a stuck fade, including getting up from bleedout early
+- clears screen effects a broken sequence left on, like a red tint or a vision that never ended (your Arcane
+  Fever screen stays)
 - stops music a broken sequence left playing (combat music that survives reloads)
 - clears leftover slowdowns, invisibility or ghost mode
 - puts other players stuck in an animation on your game back to normal

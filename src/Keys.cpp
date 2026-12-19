@@ -1,6 +1,5 @@
 #include "Keys.h"
 
-#include <charconv>
 #include <format>
 #include <fstream>
 #include <string>
@@ -8,6 +7,7 @@
 
 #include "GlobalSync.h"
 #include "Papyrus.h"
+#include "Parse.h"
 #include "Party.h"
 
 namespace EAT::Keys
@@ -38,8 +38,7 @@ namespace EAT::Keys
                 const auto    name = Trim(std::string_view(line).substr(0, eq));
                 const auto    value = Trim(std::string_view(line).substr(eq + 1));
                 std::uint32_t key = 0;
-                const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), key);
-                if (error != std::errc{} || key >= 256)
+                if (!ParseNumber(value, key) || key >= 256)
                     continue;
                 if (name == "iUnstuckKey" && key > 0)
                     g_unstuckKey = key;

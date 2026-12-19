@@ -20,4 +20,10 @@ namespace EAT::SharedValues
 
     // Sends all stored values (chunked) to one player who just joined.
     void QueueSnapshot(std::uint32_t a_to);
+
+    // Main thread, in the world: the heartbeat of this player's tavern game ("tg:beat" while "tg:host" is set), from here
+    // because the game runs in message boxes, during which scripts don't run.
+    void Tick();
+    // Main menu, or a save about to load: no tavern game runs any more.
+    void OnGameUnloaded();
 }

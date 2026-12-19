@@ -63,14 +63,15 @@ Event OnEffectFinish(Actor akTarget, Actor akCaster)
 	EndIf
 	bEATOwnCast = False
 
+	Sound.StopInstance(iSound)
+	If EnderalAllTogether.IsLoaded()
+		; Enderal AllTogether: and ends for everyone, also when something took the ability away early
+		EnderalAllTogether.ShareSlowTime(False, 0.0)
+	EndIf
 	if (PlayerREF.HasSpell(_00E_A2_EyeOfTheStormAb))
-		Sound.StopInstance(iSound)
 		; Enderal AllTogether: a partner's slowdown still running keeps the ability (it ends with theirs)
 		If !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsSlowedByParty())
 			akCaster.RemoveSpell(_00E_A2_EyeOfTheStormAb)
-		EndIf
-		If EnderalAllTogether.IsLoaded()
-			EnderalAllTogether.ShareSlowTime(False, 0.0) ; Enderal AllTogether: and ends for everyone
 		EndIf
 	endif
 

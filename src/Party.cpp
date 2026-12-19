@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <cmath>
 #include <chrono>
 #include <format>
@@ -15,6 +14,7 @@
 #include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
+#include "Parse.h"
 
 namespace EAT::Party
 {
@@ -33,7 +33,6 @@ namespace EAT::Party
         std::atomic<bool>                     g_slowedByParty{ false };  // !g_slowTimeBy.empty(), readable from script threads
         constexpr std::int64_t kSlowTimeGraceMs = 3000;
         constexpr std::int64_t kMaxSlowTimeMs = 60000;
-
 
         // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
         // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
@@ -163,7 +162,6 @@ namespace EAT::Party
                 world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
         }
 
-
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
         void ShareMountReset(RE::StaticFunctionTag*)
         {
@@ -184,7 +182,6 @@ namespace EAT::Party
         {
             return g_slowedByParty;
         }
-
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
         {
@@ -238,7 +235,6 @@ namespace EAT::Party
             Papyrus::Call("SlowTimeWithParty", RE::MakeFunctionArguments(static_cast<bool>(a_start)));
         }
 
-        // A companion's reaction in this player's conversation: the others show the same message.
         // Music a broken sequence left behind (scripts add music types and only their own ending removes them, and the
         // game keeps them in the save): remove everything queued; the game then picks the music for where you are.
         // The queue holds the engine's music interface: only entries the game's own type information confirms as music
@@ -257,6 +253,35 @@ namespace EAT::Party
             for (const auto id : queued)
                 Papyrus::Call("RemoveMusic", RE::MakeFunctionArguments(static_cast<std::int32_t>(id)));
             SKSE::log::info("unstuck: removed {} of {} queued music entries", queued.size(), manager->musicQueue.size());
+        }
+
+        // Screen effects a broken sequence left behind: scripts apply image space modifiers and only their own ending removes
+        // them (MQ05's red knockout tint TG05SequenceImod, MQ06's looping High One vision, a fade to white or black held
+        // forever). Stops every one, except those a magic effect on the player shows, which come back with the effect anyway
+        // or end with it. Papyrus puts back the ones EnderalAllTogether drives from scripts (the Overwhelming Arcane Fever
+        // screen). Main thread.
+        void ClearScreenEffects()
+        {
+            const auto data = RE::TESDataHandler::GetSingleton();
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            if (!data || !player)
+                return;
+            std::set<RE::TESImageSpaceModifier*> keep;
+            if (const auto target = player->AsMagicTarget())
+                if (const auto effects = target->GetActiveEffectList())
+                    for (const auto effect : *effects)
+                        if (effect && !effect->flags.any(RE::ActiveEffect::Flag::kInactive, RE::ActiveEffect::Flag::kDispelled))
+                            if (const auto base = effect->GetBaseObject(); base && base->data.imageSpaceMod)
+                                keep.insert(base->data.imageSpaceMod);
+            std::size_t stopped = 0;
+            for (const auto imod : data->GetFormArray<RE::TESImageSpaceModifier>()) {
+                if (!imod || keep.contains(imod))
+                    continue;
+                RE::ImageSpaceModifierInstanceForm::Stop(imod);
+                ++stopped;
+            }
+            RE::ImageSpaceModifierInstanceForm::StopCrossFade(0.0f);
+            SKSE::log::info("unstuck: stopped {} screen effects ({} kept: a magic effect on the player shows them)", stopped, keep.size());
         }
 
         // Guards that won't stop fighting over a bounty, and won't talk so it could be paid (in co-op the guard's AI may run
@@ -375,6 +400,7 @@ namespace EAT::Party
 
     void Unstuck()
     {
+        ClearScreenEffects();  // before the script: it puts back the screens EnderalAllTogether drives itself
         RunRelease("Unstuck");
         ClearMusic();
         Surrender();
@@ -399,6 +425,8 @@ namespace EAT::Party
         g_playerWasDown = false;
         g_loggedKillMove = false;
         g_arrival.reset();
+        g_quietUntil = 0;
+        g_surrenderUntil = 0;
     }
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
@@ -416,11 +444,8 @@ namespace EAT::Party
             RE::FormID   victimId = 0, targetId = 0;
             float        mult = 0.0f;
             std::int32_t seconds = 0;
-            const auto   parse = [](std::string_view a_s, auto& a_out, auto... a_base) {
-                return std::from_chars(a_s.data(), a_s.data() + a_s.size(), a_out, a_base...).ec == std::errc{};
-            };
-            if (parts.size() != 4 || !parse(parts[0], victimId, 16) || !parse(parts[1], targetId, 16) || !parse(parts[2], mult) ||
-                !parse(parts[3], seconds))
+            if (parts.size() != 4 || !ParseNumber(parts[0], victimId, 16) || !ParseNumber(parts[1], targetId, 16) ||
+                !ParseNumber(parts[2], mult) || mult < 0.0f || !ParseNumber(parts[3], seconds))
                 return;
             if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
                 return;
@@ -430,7 +455,7 @@ namespace EAT::Party
         } else if (a_message.starts_with("E|1|")) {
             std::int64_t ms = 0;
             const auto   text = std::string_view(a_message).substr(4);
-            if (std::from_chars(text.data(), text.data() + text.size(), ms).ec != std::errc{})
+            if (!ParseNumber(text, ms))
                 return;
             // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
             // several times ms. The caster leaving the party ends it too (OnPeerLeft).
@@ -461,14 +486,8 @@ namespace EAT::Party
                     break;
                 rest.remove_prefix(bar + 1);
             }
-            const auto hex = [](std::string_view a_text, RE::FormID& a_out) {
-                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out, 16);
-                return error == std::errc{} && end == a_text.data() + a_text.size();
-            };
-            const auto number = [](std::string_view a_text, float& a_out) {
-                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out);
-                return error == std::errc{} && end == a_text.data() + a_text.size();
-            };
+            const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
+            const auto number = [](std::string_view a_text, float& a_out) { return ParseNumber(a_text, a_out); };
             Arrival arrival;
             if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
                 return;

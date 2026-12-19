@@ -97,7 +97,6 @@ namespace EAT::Net
                 else
                     g_peers.erase(a_player);
             }
-            RefreshReference();
             if (g_onPeer)
                 g_onPeer(a_player, a_joined);
         }

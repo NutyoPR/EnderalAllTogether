@@ -35,9 +35,10 @@ Event OnActivate(ObjectReference akActionRef)
 		EndIf
 
 		; Enderal AllTogether: the symbol is gone for the party, and each party member gets the same reward
-		; (EnderalAllTogether.OnShared -> RewardFromParty). The count itself is synced (_00E_FS_MysticalSymbolsGlobalCollected).
+		; (EnderalAllTogether.OnShared -> RewardFromParty). The count comes with it (count * 100000 + EP): the synced
+		; _00E_FS_MysticalSymbolsGlobalCollected can arrive a moment later.
 		If EnderalAllTogether.IsLoaded()
-			EnderalAllTogether.ShareValue("mystsym:" + Self.GetFormID(), RewardExp)
+			EnderalAllTogether.ShareValue("mystsym:" + Self.GetFormID(), _00E_FS_MysticalSymbolsGlobalCollected.GetValueInt() * 100000 + RewardExp)
 		EndIf
 
 	endIf
@@ -82,8 +83,9 @@ Function TakenByParty()
 EndFunction
 
 ; A party member took a mystical symbol (called by EnderalAllTogether.OnShared). Symbols aren't persistent, so the
-; reward can't depend on the symbol being loaded here: its forms are looked up instead. The count is synced already.
-Function RewardFromParty(Int aiRewardExp) global
+; reward can't depend on the symbol being loaded here: its forms are looked up instead. aiCount: the party's count with
+; this symbol (0 from an older version: the synced count here).
+Function RewardFromParty(Int aiRewardExp, Int aiCount = 0) global
 	GlobalVariable kCollected = Game.GetFormFromFile(0x0002E5AE, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalCollected
 	GlobalVariable kTotal = Game.GetFormFromFile(0x0002E5AF, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalTotal
 	Message kMessage = Game.GetFormFromFile(0x0002E5B1, "Enderal - Forgotten Stories.esm") as Message ; _00E_FS_Levelsystem_MysticalSymbolCollected
@@ -91,7 +93,10 @@ Function RewardFromParty(Int aiRewardExp) global
 	If !kCollected
 		Return
 	EndIf
-	Int iCount = kCollected.GetValueInt()
+	Int iCount = aiCount
+	If iCount <= 0
+		iCount = kCollected.GetValueInt()
+	EndIf
 	If kMessage && kTotal
 		kMessage.Show(iCount, kTotal.GetValueInt())
 	EndIf

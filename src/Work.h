@@ -13,6 +13,7 @@ namespace EAT::Work
     // next frame.
     void Drain();
 
-    // A save about to load: drop what was queued for the old game (its waiting scripts go with the old VM state).
+    // A save about to load, a new game or the main menu (GlobalSync::OnGameUnloaded): drop what was queued for the old
+    // game (its waiting scripts go with the old VM state).
     void Clear();
 }

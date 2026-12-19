@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes declaration-only .psc stubs from compiled Skyrim .pex scripts, for compiling against scripts whose sources
-aren't available (Caprica 0.3 doesn't import .pex). Extract the .pex files first with tools/bsa_extract.py.
+aren't available (tools/build_scripts.sh imports these, not the .pex: see there why). Extract the .pex files first with
+tools/bsa_extract.py.
 
     python3 -I tools/pex_stubs.py <dir with .pex> <out dir>
 
@@ -48,7 +49,7 @@ DEFAULTS = {
     "_fs_phasmalist_controlquest.teleportapparitiontoplayer": {"bSilent": "False"},
     "_00e_func_computeneededexp.run": {"fExpAcc": "1.0", "fExpAcc_Level20": "1.2", "fExpAcc_Level30": "1.5", "fExpAcc_Level40": "2.0"},
 }
-# More defaults, found by tools/pex_autodefaults.py from Enderal's call sites.
+# More defaults, recovered from Enderal's call sites (tools/pex_calls.py).
 _extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pex_defaults.json")
 if os.path.exists(_extra):
     import json

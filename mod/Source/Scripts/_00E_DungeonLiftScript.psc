@@ -94,7 +94,7 @@ Event OnCellDetach()
     UnregisterForModEvent("EnderalAllTogether_Shared")
 EndEvent
 
-; A party member pulled this lift's lever. A function rather than an Event (Caprica only accepts custom Event names in
+; A party member pulled this lift's lever. A function rather than an Event (Papyrus only accepts custom Event names in
 ; native scripts); the mod event calls it by name either way.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
     if asKey != LiftKey()

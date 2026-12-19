@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <format>
 #include <unordered_map>
@@ -10,9 +9,12 @@
 
 #include "Net.h"
 #include "ObjectiveSync.h"
+#include "Parse.h"
 #include "Party.h"
+#include "SharedValues.h"
 #include "SyncList.h"
 #include "Voice.h"
+#include "Work.h"
 
 // Message format (text, one change per message, the leader's state chunked):
 //   A|name|delta             add a difference          (relationships, counters)
@@ -45,12 +47,6 @@ namespace EAT::GlobalSync
         {
             const auto it = g_byName.find(Lower(a_name));
             return it == g_byName.end() ? nullptr : &g_tracked[it->second];
-        }
-
-        bool ParseFloat(std::string_view a_s, float& a_out)
-        {
-            const auto [end, error] = std::from_chars(a_s.data(), a_s.data() + a_s.size(), a_out);
-            return error == std::errc{} && end == a_s.data() + a_s.size() && std::isfinite(a_out);
         }
 
         // The leader's state: choices and relationships take its value, counters never go down.
@@ -103,10 +99,12 @@ namespace EAT::GlobalSync
     void OnGameUnloaded()
     {
         g_inGame = false;
+        Work::Clear();  // what scripts of the old game queued
         Net::ClearOutbox();
         ObjectiveSync::OnGameUnloaded();
         Party::OnGameUnloaded();
         Voice::OnGameUnloaded();
+        SharedValues::OnGameUnloaded();
     }
 
     bool InGame()
@@ -155,7 +153,7 @@ namespace EAT::GlobalSync
                 pos = end + 1;
                 const auto eq = item.find('=');
                 float      value;
-                if (eq == std::string_view::npos || !ParseFloat(item.substr(eq + 1), value))
+                if (eq == std::string_view::npos || !ParseNumber(item.substr(eq + 1), value))
                     continue;
                 if (const auto t = Find(item.substr(0, eq))) {
                     ApplySnapshotValue(a_sender, *t, value);
@@ -167,7 +165,7 @@ namespace EAT::GlobalSync
 
         const auto bar = body.find('|');
         float      value;
-        if (bar == std::string_view::npos || !ParseFloat(body.substr(bar + 1), value))
+        if (bar == std::string_view::npos || !ParseNumber(body.substr(bar + 1), value))
             return;
         const auto t = Find(body.substr(0, bar));
         if (!t)

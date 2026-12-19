@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <charconv>
 #include <chrono>
 #include <deque>
 #include <format>
@@ -12,6 +11,7 @@
 #include <vector>
 
 #include "Net.h"
+#include "Parse.h"
 
 namespace EAT::Voice
 {
@@ -21,26 +21,32 @@ namespace EAT::Voice
 
         // The same line played here moments ago (both games run the scene): don't play the partner's copy too.
         constexpr auto kSameLineWindow = std::chrono::seconds(20);
+        // A scene line of the leader's NPC waits this long for this game's own copy of the scene to speak it (it usually
+        // runs the scene a moment later) before it plays here.
+        constexpr auto kSceneLineGrace = std::chrono::milliseconds(1500);
         // Subtitles stay at least this long, plus a little per character, when the voice is shorter or missing.
         constexpr auto kMinLine = std::chrono::milliseconds(1500);
         constexpr auto kPerCharacter = std::chrono::milliseconds(60);
 
         struct Line
         {
-            RE::FormID  speaker;
-            RE::FormID  info;
-            std::string text;
-            std::string voice;
-        };
-
-        struct LocalLine
-        {
+            RE::FormID        speaker;
             RE::FormID        info;
-            clock::time_point at;
+            std::string       text;
+            std::string       voice;
+            bool              actor = false;  // a scene line of an NPC, not a talking activator's
+            clock::time_point notBefore{};
         };
 
-        std::mutex                                g_localLock;
-        std::unordered_map<RE::FormID, LocalLine> g_localLines;  // speaker -> the last line this game spoke itself
+        // Every line this game spoke itself in the last kSameLineWindow, by speaker and topic info: an NPC can speak its
+        // next line while the partner's copy of the previous one still waits out kSceneLineGrace.
+        std::uint64_t LineKey(RE::FormID a_speaker, RE::FormID a_info)
+        {
+            return (static_cast<std::uint64_t>(a_speaker) << 32) | a_info;
+        }
+
+        std::mutex                                           g_localLock;
+        std::unordered_map<std::uint64_t, clock::time_point> g_localLines;
 
         // main thread
         std::deque<Line>    g_queue;
@@ -49,20 +55,56 @@ namespace EAT::Voice
         clock::time_point   g_lineEnds{};
         bool                g_loggedVoicePath = false;
 
-        // Static references from the game files only: their form IDs are the same on every game.
+        // References from the game files only: their form IDs are the same on every game (other players and anything
+        // spawned at run time are 0xFF......).
+        bool IsSharedRef(const RE::TESObjectREFR* a_ref)
+        {
+            return a_ref && (a_ref->GetFormID() >> 24) != 0xFF;
+        }
+
         bool IsTalkingActivator(const RE::TESObjectREFR* a_ref)
         {
-            if (!a_ref || (a_ref->GetFormID() >> 24) == 0xFF)
+            if (!IsSharedRef(a_ref))
                 return false;
             const auto base = a_ref->GetBaseObject();
             return base && base->Is(RE::FormType::TalkingActivator);
         }
 
+        // An NPC from the game files, not the player.
+        RE::Actor* AsSharedNpc(RE::TESObjectREFR* a_ref)
+        {
+            const auto actor = IsSharedRef(a_ref) ? a_ref->As<RE::Actor>() : nullptr;
+            return actor && !actor->IsPlayerRef() ? actor : nullptr;
+        }
+
+        // The NPC speaks this line as part of a running scene. Skyrim Together lets every game voice scene lines itself
+        // and drops the owner's copy when this game's scene is at or past the same phase, but a copy whose NPC is run by
+        // another game often moves past a phase without speaking its line, so the other players heard nothing (Tealor in
+        // MQ05's prologue). Lines outside scenes (Say, conversations) reach the others through Skyrim Together.
+        bool InScene(RE::Actor* a_actor)
+        {
+            const auto scene = a_actor ? a_actor->GetCurrentScene() : nullptr;
+            return scene && scene->isPlaying;
+        }
+
+        // The NPC's voice is playing: its own line here, or the one Skyrim Together played from the owner's game.
+        bool IsTalking(RE::Actor* a_actor)
+        {
+            const auto process = a_actor ? a_actor->GetActorRuntimeData().currentProcess : nullptr;
+            const auto high = process ? process->high : nullptr;
+            if (!high)
+                return false;
+            for (auto& handle : high->soundHandles)
+                if (handle.IsValid() && handle.IsPlaying())
+                    return true;
+            return false;
+        }
+
         bool SpokeHereRecently(RE::FormID a_speaker, RE::FormID a_info)
         {
             std::scoped_lock l(g_localLock);
-            const auto       it = g_localLines.find(a_speaker);
-            return it != g_localLines.end() && it->second.info == a_info && clock::now() - it->second.at < kSameLineWindow;
+            const auto       it = g_localLines.find(LineKey(a_speaker, a_info));
+            return it != g_localLines.end() && clock::now() - it->second < kSameLineWindow;
         }
 
         // SubtitleManager's show/hide (the ones Skyrim Together hooks for actors' subtitles).
@@ -146,6 +188,15 @@ namespace EAT::Voice
             const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_line.speaker);
             if (!speaker || !speaker->Get3D())  // not loaded here: the partner isn't near it, nothing to hear
                 return;
+            if (a_line.actor) {
+                if (SpokeHereRecently(a_line.speaker, a_line.info))
+                    return;  // this game's scene spoke it: nothing missing
+                if (IsTalking(speaker->As<RE::Actor>())) {
+                    SKSE::log::info("voice relay: partner's {:X} line {:X} not played, the NPC is talking here", a_line.speaker, a_line.info);
+                    return;
+                }
+                SKSE::log::info("voice relay: partner's {:X} line {:X} wasn't spoken here, playing it", a_line.speaker, a_line.info);
+            }
             const bool voiced = PlayVoice(speaker, a_line.voice);
             ShowSubtitle(speaker, a_line.text.c_str());
             g_lineEnds = clock::now() + kMinLine + kPerCharacter * static_cast<int>(a_line.text.size());
@@ -168,14 +219,22 @@ namespace EAT::Voice
                 if (!a_event || a_event->type.get() != RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin)
                     return RE::BSEventNotifyControl::kContinue;
                 const auto speaker = a_event->speakerRef.get();
-                if (!IsTalkingActivator(speaker))
+                const bool activator = IsTalkingActivator(speaker);
+                const auto npc = activator ? nullptr : AsSharedNpc(speaker);
+                if (!activator && !npc)
                     return RE::BSEventNotifyControl::kContinue;
                 {
                     std::scoped_lock l(g_localLock);
-                    g_localLines[speaker->GetFormID()] = { a_event->topicInfoFormID, clock::now() };
+                    const auto       now = clock::now();
+                    std::erase_if(g_localLines, [now](const auto& a_entry) { return now - a_entry.second >= kSameLineWindow; });
+                    g_localLines[LineKey(speaker->GetFormID(), a_event->topicInfoFormID)] = now;
                 }
-                if (Net::HasPeers()) {
-                    SKSE::log::info("voice relay: {:X} says {:X}, sharing", speaker->GetFormID(), a_event->topicInfoFormID);
+                // Activators: every game shares what it hears. Scene lines: only the leader's game, the one that runs the
+                // scenes' NPCs; the others play them when their own copy stays silent.
+                const bool share = activator ? Net::HasPeersSnapshot() : (InScene(npc) && Net::HasPeersSnapshot() && Net::IsReferenceSnapshot());
+                if (share) {
+                    if (activator)
+                        SKSE::log::info("voice relay: {:X} says {:X}, sharing", speaker->GetFormID(), a_event->topicInfoFormID);
                     Net::Queue(std::format("V|{:X}|{:X}", speaker->GetFormID(), a_event->topicInfoFormID));
                 }
                 return RE::BSEventNotifyControl::kContinue;
@@ -199,15 +258,16 @@ namespace EAT::Voice
         RE::FormID speakerId = 0, infoId = 0;
         const auto speakerText = body.substr(0, bar);
         const auto infoText = body.substr(bar + 1);
-        if (std::from_chars(speakerText.data(), speakerText.data() + speakerText.size(), speakerId, 16).ec != std::errc{} ||
-            std::from_chars(infoText.data(), infoText.data() + infoText.size(), infoId, 16).ec != std::errc{})
+        if (!ParseNumber(speakerText, speakerId, 16) || !ParseNumber(infoText, infoId, 16))
             return;
         const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(speakerId);
         const auto info = RE::TESForm::LookupByID<RE::TESTopicInfo>(infoId);
-        if (!IsTalkingActivator(speaker) || !info || SpokeHereRecently(speakerId, infoId))
+        const bool actor = !IsTalkingActivator(speaker) && AsSharedNpc(speaker);
+        if ((!actor && !IsTalkingActivator(speaker)) || !info || SpokeHereRecently(speakerId, infoId))
             return;
         if (!speaker->Get3D())
             return;
+        const auto notBefore = actor ? clock::now() + kSceneLineGrace : clock::time_point{};
         const auto topic = info->parentTopic;
         // Builds the line's responses (text and voice file for this speaker's voice type), like the game does before
         // speaking it, without running anything.
@@ -217,10 +277,11 @@ namespace EAT::Voice
             if (!response)
                 continue;
             g_queue.push_back({ speakerId, infoId, response->text.c_str() ? response->text.c_str() : "",
-                response->voice.c_str() ? response->voice.c_str() : "" });
+                response->voice.c_str() ? response->voice.c_str() : "", actor, notBefore });
             ++count;
         }
-        SKSE::log::info("voice relay: partner's {:X} says {:X} ({} response(s))", speakerId, infoId, count);
+        if (!actor)  // scene lines log when they play or why not (Start)
+            SKSE::log::info("voice relay: partner's {:X} says {:X} ({} response(s))", speakerId, infoId, count);
     }
 
     void OnGameUnloaded()
@@ -245,6 +306,8 @@ namespace EAT::Voice
             }
         }
         while (!g_current && !g_queue.empty()) {
+            if (clock::now() < g_queue.front().notBefore)
+                return;  // a scene line still giving this game's own copy of the scene its chance
             auto line = std::move(g_queue.front());
             g_queue.pop_front();
             Start(std::move(line));

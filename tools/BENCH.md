@@ -1,8 +1,8 @@
 # EATBench: measuring script speed and sync
 
 ## How to run
-1. Both games on the same build, in the same party, in the same quiet cell, not in a menu. Use a **throwaway save**:
-   bench values are kept in the co-save.
+1. Both games on the same build, in the same party, in the same quiet cell, not in a menu. Use a **throwaway save** to be safe
+   (the bench values themselves are never saved).
 2. On one game press **F8** (Fn+8 on a 60% keyboard; set in `SKSE/Plugins/EnderalAllTogether.ini`, `[Debug]`).
    That's all: it runs every test in order and shows a message box when it's done (a few minutes).
    - script engine tests on this game (the other game just stands there);
@@ -11,7 +11,7 @@
    - a message box: OK closes it.
 3. Then press F8 on the other game, for the other direction and its own script numbers.
 
-A second F8 while a run is going is ignored. If no partner answers within 15 s, the network tests are skipped (the box
+A second F8 while a run is going is ignored. If no partner answers within 20 s, the network tests are skipped (the box
 says so). Results: `Logs/Script/User/EATBench.0.log` in each game's `My Games` folder; the plugin logs each key press
 in `EnderalAllTogether.log`.
 

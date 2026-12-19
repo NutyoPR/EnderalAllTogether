@@ -233,7 +233,7 @@ Event OnCellDetach()
 EndEvent
 
 ; Mod event callback (registered in OnCellAttach). A function rather than an Event: it is called by name either way,
-; and Caprica only accepts custom Event names in native scripts.
+; and Papyrus only accepts custom Event names in native scripts.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
 	If asKey == FurnitureKey()
 		ApplySharedFurniture()

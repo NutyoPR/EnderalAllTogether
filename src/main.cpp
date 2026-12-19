@@ -45,6 +45,7 @@ namespace
 
     std::atomic<bool>          g_frameQueued{ false };
     steady_clock::time_point   g_lastNetTick{};  // main thread
+    steady_clock::time_point   g_lastRefresh{};  // main thread: last RefreshSnapshots
     std::atomic<std::uint32_t> g_loggedLeader{ 0 };
     bool                       g_hadPeers = false;  // main thread: last tick's HasPeers()
     bool                       g_onMainMenu = false;  // main thread: last frame's main menu state
@@ -137,8 +138,12 @@ namespace
     void Frame()
     {
         const bool connected = EAT::Net::IsConnected();
-        if (connected) {
-            EAT::Net::RefreshSnapshots();  // for IsDesignatedPlayer, ShareTravel and the like on script threads
+        // For IsDesignatedPlayer, ShareTravel and the like on script threads. At the network's 60 Hz, not every frame
+        // (at 144 fps that was more than twice as often for nothing), and also in menus: scripts still run there. Never
+        // settled once: the leader changes when they leave or drop, and the party when someone joins or it ends.
+        if (const auto now = steady_clock::now(); connected && now - g_lastRefresh >= kNetPeriod) {
+            g_lastRefresh = now;
+            EAT::Net::RefreshSnapshots();
         }
         // Quitting to the main menu loads nothing, so neither kPreLoadGame nor the co-save revert comes: the old game
         // ends when the main menu opens, and the party's messages wait for the next one (Dispatch). Only when it opens:

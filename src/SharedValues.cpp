@@ -48,6 +48,15 @@ namespace EAT::SharedValues
             return a_key.starts_with("bench:");
         }
 
+        // Also not saved: a tavern game ("tg:..."), which lives only as long as the session it's played in. Saved, a game
+        // running at the time (or a crash during one) came back with the save and was sent to whoever joined later, who
+        // got asked to watch a game long over. A game running when someone joins still reaches them (the state sent to
+        // a joining player has it, and its heartbeat follows every few seconds).
+        bool IsSaved(std::string_view a_key)
+        {
+            return !IsTransient(a_key) && !a_key.starts_with("tg:");
+        }
+
         bool ValidKey(const std::string& a_key)
         {
             return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string::npos;
@@ -157,20 +166,30 @@ namespace EAT::SharedValues
             std::scoped_lock l(g_lock);
             if (!a_intfc->OpenRecord(kRecordValues, kRecordVersion))
                 return;
-            const auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return !IsTransient(a_entry.first); }));
+            // Never more than a load reads back (ReadCount refuses the whole record past kMaxSavedValues): the rest is lost,
+            // not everything.
+            auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return IsSaved(a_entry.first); }));
             if (count > kMaxSavedValues || g_local.size() > kMaxSavedValues)
-                SKSE::log::error("{} shared and {} own values: more than the {} a save can load back", count, g_local.size(), kMaxSavedValues);
+                SKSE::log::error("{} shared and {} own values: only the first {} of each are saved", count, g_local.size(), kMaxSavedValues);
+            count = (std::min)(count, kMaxSavedValues);
             a_intfc->WriteRecordData(count);
+            std::uint32_t written = 0;
             for (const auto& [key, value] : g_values) {
-                if (IsTransient(key))
+                if (!IsSaved(key))
                     continue;
+                if (written++ == count)
+                    break;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
             if (!a_intfc->OpenRecord(kRecordLocal, kRecordLocalVersion))
                 return;
-            a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_local.size()));
+            const auto localCount = (std::min)(static_cast<std::uint32_t>(g_local.size()), kMaxSavedValues);
+            a_intfc->WriteRecordData(localCount);
+            std::uint32_t localWritten = 0;
             for (const auto& [key, value] : g_local) {
+                if (localWritten++ == localCount)
+                    break;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
@@ -209,7 +228,7 @@ namespace EAT::SharedValues
             }
         }
 
-        // Called before a save loads and when returning to the main menu.
+        // Called before a save loads (and a new game starts); the main menu goes through OnGameUnloaded instead.
         void Revert(SKSE::SerializationInterface*)
         {
             {
@@ -335,5 +354,10 @@ namespace EAT::SharedValues
     void OnGameUnloaded()
     {
         g_hosting = false;
+        // Back on the main menu SKSE doesn't revert (Revert does this before a load): a new game started from there
+        // must not begin with the last game's values.
+        std::scoped_lock l(g_lock);
+        g_values.clear();
+        g_local.clear();
     }
 }

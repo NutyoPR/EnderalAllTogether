@@ -26,20 +26,25 @@ namespace EAT::Keys
             return b == std::string_view::npos ? std::string_view{} : a_s.substr(b, e - b + 1);
         }
 
-        // Every "name=value" line of the ini; sections are only for people reading it.
+        // Every "name=value" line of the ini; sections are only for people reading it. A comment (from ; or #) can
+        // follow the value on the same line.
         void Load()
         {
             std::ifstream ini(kIniPath);
             std::string   line;
             while (std::getline(ini, line)) {
+                if (const auto comment = line.find_first_of(";#"); comment != std::string::npos)
+                    line.erase(comment);
                 const auto eq = line.find('=');
                 if (eq == std::string::npos)
                     continue;
                 const auto    name = Trim(std::string_view(line).substr(0, eq));
                 const auto    value = Trim(std::string_view(line).substr(eq + 1));
                 std::uint32_t key = 0;
-                if (!ParseNumber(value, key) || key >= 256)
+                if (!ParseNumber(value, key) || key >= 256) {
+                    SKSE::log::warn("ini: {} = \"{}\" isn't a key code (0-255), ignored", name, value);
                     continue;
+                }
                 if (name == "iUnstuckKey" && key > 0)
                     g_unstuckKey = key;
                 else if (name == "iBenchRunKey")

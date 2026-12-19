@@ -17,7 +17,9 @@ Event OnActivate(ObjectReference akActionRef)
 		DoOnce = True
 	EndIf
 
-	if akActionRef == Game.GetPlayer()
+	; Enderal AllTogether: not if a party member's take of it is already in, on its way to removing it here (their
+	; reward comes with it, RewardFromParty).
+	if akActionRef == Game.GetPlayer() && !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mystsym:" + Self.GetFormID(), -1) >= 0)
 
 		_00E_FS_MysticalSymbolsGlobalCollected.SetValue(_00E_FS_MysticalSymbolsGlobalCollected.GetValueInt() + 1)
 		_00E_FS_Levelsystem_MysticalSymbolCollected.Show(_00E_FS_MysticalSymbolsGlobalCollected.GetValueInt(), _00E_FS_MysticalSymbolsGlobalTotal.GetValueInt())

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cctype>
 #include <format>
 #include <string_view>
@@ -38,8 +39,15 @@ namespace EAT::ObjectiveSync
         std::unordered_map<std::uint64_t, std::size_t>  g_index;
         std::unordered_map<std::uint64_t, std::uint8_t> g_pending;  // from the party, for quests not running here yet
         // Party states handed to Papyrus and not applied yet: until then the old state here isn't a change to report,
-        // and the same state arriving again isn't handed over twice.
-        std::unordered_map<std::uint64_t, std::uint8_t> g_fromParty;
+        // and the same state arriving again isn't handed over twice. One that hasn't applied after kFromPartyExpiry
+        // never will (the quest stopped meanwhile, the call was dropped): forgotten, so the next one gets through.
+        struct FromParty
+        {
+            std::uint8_t                          state;
+            std::chrono::steady_clock::time_point at;
+        };
+        constexpr auto                               kFromPartyExpiry = std::chrono::seconds(10);
+        std::unordered_map<std::uint64_t, FromParty> g_fromParty;
 
         std::uint64_t KeyOf(RE::FormID a_quest, std::uint16_t a_index)
         {
@@ -94,11 +102,11 @@ namespace EAT::ObjectiveSync
                     pending = a_state;
                 return;
             }
-            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second) >= Rank(a_state))
+            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second.state) >= Rank(a_state))
                 return;  // already on its way through Papyrus
             if (const auto it = g_index.find(key); it != g_index.end())
                 g_objectives[it->second].last = a_state;  // what the party sent is not a change made here: don't send it back
-            g_fromParty[key] = a_state;
+            g_fromParty[key] = { a_state, std::chrono::steady_clock::now() };
             ApplyNow(quest, a_index, a_state);
         }
     }
@@ -154,7 +162,7 @@ namespace EAT::ObjectiveSync
                 continue;
             const auto key = KeyOf(watched.quest->GetFormID(), watched.objective->index);
             // A party update still on its way through Papyrus: don't take the old state for a change.
-            if (const auto from = g_fromParty.find(key); from != g_fromParty.end() && Rank(state) < Rank(from->second))
+            if (const auto from = g_fromParty.find(key); from != g_fromParty.end() && Rank(state) < Rank(from->second.state))
                 continue;
             const bool forward = Rank(state) > Rank(watched.last);
             watched.last = state;
@@ -172,7 +180,7 @@ namespace EAT::ObjectiveSync
                 if (Rank(it->second) > Rank(objective->state.underlying())) {
                     if (const auto known = g_index.find(it->first); known != g_index.end())
                         g_objectives[known->second].last = it->second;
-                    g_fromParty[it->first] = it->second;
+                    g_fromParty[it->first] = { it->second, std::chrono::steady_clock::now() };
                     ApplyNow(quest, index, it->second);
                 }
                 it = g_pending.erase(it);
@@ -180,10 +188,13 @@ namespace EAT::ObjectiveSync
                 ++it;
             }
         }
-        // Party states that have applied here: nothing more to wait for (keeps the map to what's still on its way).
-        std::erase_if(g_fromParty, [](const auto& a_entry) {
+        // Party states that have applied here, or never will: nothing more to wait for (keeps the map to what's still on
+        // its way).
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(g_fromParty, [now](const auto& a_entry) {
             const auto it = g_index.find(a_entry.first);
-            return it == g_index.end() || Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second);
+            return it == g_index.end() || now - a_entry.second.at >= kFromPartyExpiry ||
+                   Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second.state);
         });
     }
 

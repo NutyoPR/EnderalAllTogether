@@ -57,7 +57,8 @@ class Analyzer:
                     print(f"{name}: {error}", file=sys.stderr)
                     continue
                 self.scripts[script.name.lower()] = script
-        self.memo = {}
+        self.memo = {}  # (script, function) -> effects, only for walks that weren't cut short
+        self.cut = False  # set when the walk running now stopped at MAX_DEPTH or a call cycle
 
     def find_function(self, script_name, function_name):
         seen = set()
@@ -74,11 +75,15 @@ class Analyzer:
         return None, None
 
     def effects(self, script, function, depth=0, stack=()):
+        """What a function does, its calls included. A result cut short (depth, cycle) is used where it was found but not
+        remembered: the same function reached from nearer the top must show everything."""
         key = (script.name.lower(), function.name.lower())
         if key in self.memo:
             return self.memo[key]
         if depth > MAX_DEPTH or key in stack:
+            self.cut = True
             return []
+        outer_cut, self.cut = self.cut, False
         stack = stack + (key,)
         literal = {}   # variable -> literal assigned or cast to it in this function
         player = set()  # variables holding the player
@@ -125,7 +130,9 @@ class Analyzer:
                     target_script, target_function = self.find_function(self_type, name)
                     if target_function:
                         out += self.nested(target_script, target_function, depth, stack, f"{self_type}.{name}")
-        self.memo[key] = out
+        if not self.cut:
+            self.memo[key] = out
+        self.cut = self.cut or outer_cut
         return out
 
     def nested(self, script, function, depth, stack, label):

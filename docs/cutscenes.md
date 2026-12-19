@@ -42,7 +42,7 @@ It writes three files:
 Screen effects that are animated and end by themselves within 30 s (fades, `_00E_WakeUp`) don't count as locks. The
 effects that do count are the ones that hold until a script removes them (FadeToBlackHoldImod, the MQ06 vision loop).
 
-As of this commit: 118 quests, 5001 effects, 781 locks released only in another fragment. The quests with the most
+As of this commit: 118 quests, 5009 effects, 782 locks released only in another fragment. The quests with the most
 stage/scene locks are MQ17 (43), MQ06 (31), MQ07A (29), CQC05 (28), MQ11a (28), NQ15 (24) and MQP02 (22). Not every
 listed lock is a bug: many are released by the very next stage, which runs on every game. They are the places to look
 first.

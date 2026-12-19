@@ -27,6 +27,8 @@ namespace EAT::Voice
         // Subtitles stay at least this long, plus a little per character, when the voice is shorter or missing.
         constexpr auto kMinLine = std::chrono::milliseconds(1500);
         constexpr auto kPerCharacter = std::chrono::milliseconds(60);
+        // Lines waiting at most (a burst while this game was loading): the oldest go.
+        constexpr std::size_t kMaxQueued = 32;
 
         struct Line
         {
@@ -269,9 +271,11 @@ namespace EAT::Voice
             return;
         const auto notBefore = actor ? clock::now() + kSceneLineGrace : clock::time_point{};
         const auto topic = info->parentTopic;
+        if (!topic)  // every line belongs to a topic; a damaged one isn't worth building responses for
+            return;
         // Builds the line's responses (text and voice file for this speaker's voice type), like the game does before
         // speaking it, without running anything.
-        RE::BSTSmartPointer<RE::DialogueItem> item{ new RE::DialogueItem(topic ? topic->ownerQuest : nullptr, topic, info, speaker) };
+        RE::BSTSmartPointer<RE::DialogueItem> item{ new RE::DialogueItem(topic->ownerQuest, topic, info, speaker) };
         int                                   count = 0;
         for (const auto response : item->responses) {
             if (!response)
@@ -280,6 +284,8 @@ namespace EAT::Voice
                 response->voice.c_str() ? response->voice.c_str() : "", actor, notBefore });
             ++count;
         }
+        while (g_queue.size() > kMaxQueued)
+            g_queue.pop_front();
         if (!actor)  // scene lines log when they play or why not (Start)
             SKSE::log::info("voice relay: partner's {:X} says {:X} ({} response(s))", speakerId, infoId, count);
     }
@@ -305,11 +311,15 @@ namespace EAT::Voice
                 Finish();
             }
         }
-        while (!g_current && !g_queue.empty()) {
-            if (clock::now() < g_queue.front().notBefore)
-                return;  // a scene line still giving this game's own copy of the scene its chance
-            auto line = std::move(g_queue.front());
-            g_queue.pop_front();
+        // The first line that's due: a scene line still giving this game's own copy of the scene its chance doesn't hold
+        // up an activator's line behind it. Scene lines stay in order among themselves (later ones are due later).
+        while (!g_current) {
+            const auto now = clock::now();
+            const auto due = std::ranges::find_if(g_queue, [now](const Line& a_line) { return a_line.notBefore <= now; });
+            if (due == g_queue.end())
+                return;
+            auto line = std::move(*due);
+            g_queue.erase(due);
             Start(std::move(line));
         }
     }

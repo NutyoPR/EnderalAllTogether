@@ -81,7 +81,7 @@ namespace
             EAT::Voice::Apply(a_message);
         } else if (a_message.starts_with("O|") || a_message.starts_with("ON|")) {
             EAT::ObjectiveSync::Apply(a_message);
-        } else if (a_message.starts_with("K")) {
+        } else if (a_message.starts_with("K|") || a_message.starts_with("KC|") || a_message.starts_with("KN|")) {
             EAT::SharedValues::Apply(a_sender, a_message);
         } else {
             EAT::GlobalSync::Apply(a_sender, a_message);
@@ -92,6 +92,7 @@ namespace
     {
         SKSE::log::info("{}: asking the leader for the party's state", a_why);
         EAT::Net::Queue("R");
+        EAT::GlobalSync::AwaitState();
     }
 
     void OnGameLoaded()

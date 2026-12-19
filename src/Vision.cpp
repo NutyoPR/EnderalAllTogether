@@ -9,17 +9,18 @@ namespace EAT::Vision
 {
     namespace
     {
-        // Form IDs only: the list is read on the script thread, the forms are looked up again on the main thread.
-        std::vector<RE::FormID> IdsOf(RE::BGSListForm* a_list)
+        // The list's form IDs. Main thread: a script can be adding to the list at the same moment on its own thread.
+        std::vector<RE::FormID> IdsOf(RE::FormID a_listId)
         {
             std::vector<RE::FormID> ids;
-            if (!a_list)
+            const auto              list = a_listId ? RE::TESForm::LookupByID<RE::BGSListForm>(a_listId) : nullptr;
+            if (!list)
                 return ids;
-            for (const auto form : a_list->forms)
+            for (const auto form : list->forms)
                 if (form)
                     ids.push_back(form->GetFormID());
-            if (a_list->scriptAddedTempForms)
-                for (const auto id : *a_list->scriptAddedTempForms)
+            if (list->scriptAddedTempForms)
+                for (const auto id : *list->scriptAddedTempForms)
                     ids.push_back(id);
             return ids;
         }
@@ -28,7 +29,10 @@ namespace EAT::Vision
         // Returns the involved actors that exist, for their visual effect (that stays in Papyrus).
         RE::BSScript::LatentStatus Apply(RE::VMStackID a_stack, RE::BGSListForm* a_refs, RE::BGSListForm* a_freeze, bool a_start)
         {
-            Work::Push([a_stack, a_start, refs = IdsOf(a_refs), freeze = IdsOf(a_freeze)] {
+            // Only the lists' IDs here, on the script thread; they are read with the rest on the main thread.
+            Work::Push([a_stack, a_start, refsId = a_refs ? a_refs->GetFormID() : 0, freezeId = a_freeze ? a_freeze->GetFormID() : 0] {
+                const auto              refs = IdsOf(refsId);
+                const auto              freeze = IdsOf(freezeId);
                 std::vector<RE::Actor*> actors;
                 actors.reserve(refs.size());
                 for (const auto id : refs) {
@@ -64,7 +68,7 @@ namespace EAT::Vision
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
     {
-        // Fast: they only read form data and queue work.
+        // Fast: they only queue work (the lists are read on the main thread).
         a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionStart", Papyrus::kScript, ApplyVisionStart, true);
         a_vm->RegisterLatentFunction<std::vector<RE::Actor*>>("ApplyVisionEnd", Papyrus::kScript, ApplyVisionEnd, true);
         return true;

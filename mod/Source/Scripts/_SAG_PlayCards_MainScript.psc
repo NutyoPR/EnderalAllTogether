@@ -78,7 +78,7 @@ int Function Step01() ; place your bet
     if PlayerBet <= 0
 		FinishGameAndClearUp()
 	elseif PlayerBet > MaxBet
-		Step01()
+		Return Step01() ; Enderal AllTogether: the bet asked again is the bet
 	else
     PlayerPurse.EnableNoWait(true)
     OpponentBet = utility.RandomInt(PlayerBet +(-3) , PlayerBet +5)
@@ -823,6 +823,11 @@ Function EATStartWatching(int aiGame)
 	Game.ForceFirstPerson()
 	Game.SetInChargen(true, true, false) ; no saving in the gambling room
 	PlayerRef.MoveTo(kSeat)
+	If !bEATWatching ; the game ended while you were being seated (EATStopWatching ran too early to bring you back)
+		bEATWatching = true
+		EATStopWatching()
+		return
+	EndIf
 	; What's already on the table.
 	i = 0
 	While i < EAT_GROUPS
@@ -925,7 +930,7 @@ Function EATNotify(int aiCode)
 	int n1 = EnderalAllTogether.GetSharedValue("tg:n1", 0)
 	int n2 = EnderalAllTogether.GetSharedValue("tg:n2", 0)
 	String sOpp = "The opponent"
-	ObjectReference kOpp = Game.GetForm(EnderalAllTogether.GetSharedValue("tg:opp", 0)) as ObjectReference
+	ObjectReference kOpp = Game.GetFormEx(EnderalAllTogether.GetSharedValue("tg:opp", 0)) as ObjectReference
 	If kOpp
 		sOpp = kOpp.GetDisplayName()
 	EndIf

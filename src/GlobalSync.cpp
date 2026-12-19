@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <format>
 #include <unordered_map>
@@ -36,6 +37,30 @@ namespace EAT::GlobalSync
         std::vector<Tracked>                    g_tracked;
         std::unordered_map<std::string, std::size_t> g_byName;  // lower-case name -> index
         bool                                    g_inGame = false;
+
+        // AwaitState: until when this game's own changes wait at most, and when the leader's last state chunk came.
+        constexpr auto                          kAwaitAtMost = std::chrono::seconds(10);
+        constexpr auto                          kStateQuiet = std::chrono::seconds(2);
+        std::chrono::steady_clock::time_point   g_awaitUntil{};
+        std::chrono::steady_clock::time_point   g_lastStateChunk{};
+
+        // True while this game's changes wait for the leader's state.
+        bool Awaiting()
+        {
+            if (g_awaitUntil == std::chrono::steady_clock::time_point{})
+                return false;
+            const auto now = std::chrono::steady_clock::now();
+            const bool quiet = g_lastStateChunk != std::chrono::steady_clock::time_point{} && now - g_lastStateChunk >= kStateQuiet;
+            if (!quiet && now < g_awaitUntil)
+                return true;
+            if (quiet)
+                SKSE::log::info("party state in: sending this game's changes again");
+            else
+                SKSE::log::info("no party state after {}s: sending this game's changes again",
+                                std::chrono::duration_cast<std::chrono::seconds>(kAwaitAtMost).count());
+            g_awaitUntil = {};
+            return false;
+        }
 
         std::string Lower(std::string_view a_s)
         {
@@ -100,6 +125,7 @@ namespace EAT::GlobalSync
     void OnGameUnloaded()
     {
         g_inGame = false;
+        g_awaitUntil = {};
         Work::Clear();  // what scripts of the old game queued
         Net::ClearOutbox();
         ObjectiveSync::OnGameUnloaded();
@@ -114,10 +140,16 @@ namespace EAT::GlobalSync
         return g_inGame;
     }
 
+    void AwaitState()
+    {
+        g_awaitUntil = std::chrono::steady_clock::now() + kAwaitAtMost;
+        g_lastStateChunk = {};
+    }
+
     void Poll()
     {
-        if (!g_inGame)
-            return;
+        if (!g_inGame || Awaiting())
+            return;  // waiting: last stays, so a change made meanwhile is still found (unless the leader's state replaces it)
         for (auto& t : g_tracked) {
             const float value = t.global->value;
             if (value == t.last || !std::isfinite(value))
@@ -148,6 +180,7 @@ namespace EAT::GlobalSync
         const std::string_view body = std::string_view(a_message).substr(2);
 
         if (kind == 'N') {  // part of the leader's state
+            g_lastStateChunk = std::chrono::steady_clock::now();
             std::size_t pos = 0;
             while (pos < body.size()) {
                 const auto end = (std::min)(body.find(';', pos), body.size());

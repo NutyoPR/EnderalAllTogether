@@ -8,6 +8,7 @@
 //   SharedValues  small shared values for patched scripts (house furniture), kept in the save; tavern game heartbeat
 //   ObjectiveSync quest objectives shown, completed or failed outside stage fragments
 //   Party         scenes and travel: one machine places NPCs, releases and Myrad trips are shared, unstuck
+//   SceneLog      the story's timeline in the log: scenes, their phases, stages, what a cutscene left locked
 //   Voice         lines Skyrim Together doesn't get across: talking activators (a painting), dropped scene lines
 //   Vision        what a vision's start and end change in the world, done on the main thread
 //   Keys          the unstuck key (and the debug bench key)
@@ -28,6 +29,7 @@
 #include "ObjectiveSync.h"
 #include "Papyrus.h"
 #include "Party.h"
+#include "SceneLog.h"
 #include "SharedValues.h"
 #include "Vision.h"
 #include "Voice.h"
@@ -154,6 +156,7 @@ namespace
         if (!InWorld())
             return;
         EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
+        EAT::SceneLog::Tick();  // also when alone: a cutscene's leftovers are worth knowing solo too
         if (!connected)
             return;
         const auto now = steady_clock::now();
@@ -196,6 +199,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::ObjectiveSync::Init();
             EAT::Keys::Install();
             EAT::Voice::Install();
+            EAT::SceneLog::Install();
             EAT::Net::Connect(
                 [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
                 [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)

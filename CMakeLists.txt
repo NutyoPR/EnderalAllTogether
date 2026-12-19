@@ -23,7 +23,8 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/Voice.cpp
         src/Work.cpp
         src/Keys.cpp
-        src/Vision.cpp)
+        src/Vision.cpp
+        src/SceneLog.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 if(MSVC)

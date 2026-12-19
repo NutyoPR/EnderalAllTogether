@@ -81,18 +81,22 @@ _00E_MQ06_Functions Property MQ06 Auto
 
 ; Enderal AllTogether: phase 10's end starts the High One vision (TurnActorsTranslucent), and only stage 15 (EndVision)
 ; ends it, 4.1 s after the stage. Stage 15 comes from the leader's dialogue line, so in co-op it can reach a member's game
-; before that game's own copy of the scene gets to phase 10's end (5 s late in the 2026-12-19 test). The vision then
-; started after EndVision had removed it, and stayed on for good: the red screen on waking up.
+; before that game's own copy of the scene gets to phase 10's end (5 s late in the first 2026-12-19 test, 108 s in the
+; second: the phase waits for Tealor, whom the leader's game moves). The vision then started after EndVision had removed it
+; and stayed on for good, or, once that was guarded, never showed. The leader's game now shares the step: everyone in the
+; room gets the vision when the leader does, once.
 Function StartVision()
-	; The vision is already over for the party.
-	If MQ06.GetStageDone(15)
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ShareSceneStep("MQ06Vision") ; only the leader's game shares it
+		EnderalAllTogether.MQ06StartVision(MQ06)
 		Return
 	EndIf
 
+	; Without the plugin: as before.
+	If MQ06.GetStageDone(15)
+		Return
+	EndIf
 	MQ06.TurnActorsTranslucent()
-
-	; Stage 15 came during the vision's 2 s intro and EndVision already moved on (it sets stage 20 after removing the
-	; vision): what was just started has nothing left to end it.
 	If MQ06.GetStageDone(20)
 		MQ06._00E_MQ06_HighOneVisionLoop.Remove()
 	EndIf

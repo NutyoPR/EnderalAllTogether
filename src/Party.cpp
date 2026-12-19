@@ -6,8 +6,10 @@
 #include <chrono>
 #include <format>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -21,6 +23,8 @@ namespace EAT::Party
     namespace
     {
         std::atomic<std::int64_t> g_quietUntil{ 0 };   // a release we ran ourselves is not shared back before this
+        std::mutex                g_stepLock;          // script threads claim scene steps
+        std::set<std::string>     g_claimedSteps;      // ClaimSceneStep, since this game loaded
         std::int64_t              g_surrenderUntil = 0;  // a second press can't pay before the first payment applied
         std::vector<std::int64_t> g_mountResets;         // main thread: when to reset the other players' animations
 
@@ -160,6 +164,24 @@ namespace EAT::Party
                 cell ? cell->GetFormID() : 0, world ? world->GetFormID() : 0);
             Net::Queue(std::format("T|{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", a_destination->GetFormID(), cell ? cell->GetFormID() : 0,
                 world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
+        }
+
+        // A step of a cutscene on the leader's game that the others' copies of the scene can't reach in time (MQ06's
+        // vision waits there for an NPC only the leader's game moves): they run it from EnderalAllTogether.OnPartySceneStep.
+        void ShareSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
+        {
+            if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot() || a_step.empty())
+                return;
+            SKSE::log::info("scene step {}: the party runs it too", a_step.c_str());
+            Net::Queue(std::format("S|{}", a_step.c_str()));
+        }
+
+        // True the first time a scene step is claimed on this game since it loaded: the step from the leader and this
+        // game's own copy of the scene don't both run it.
+        bool ClaimSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
+        {
+            std::scoped_lock l(g_stepLock);
+            return g_claimedSteps.emplace(a_step.c_str()).second;
         }
 
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
@@ -464,6 +486,8 @@ namespace EAT::Party
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
+        a_vm->RegisterFunction("ShareSceneStep", kScript, ShareSceneStep, kFast);
+        a_vm->RegisterFunction("ClaimSceneStep", kScript, ClaimSceneStep, kFast);
         return true;
     }
 
@@ -487,6 +511,10 @@ namespace EAT::Party
 
     void OnGameUnloaded()
     {
+        {
+            std::scoped_lock l(g_stepLock);
+            g_claimedSteps.clear();
+        }
         g_slowTimeBy.clear();
         g_slowedByParty = false;
         g_mountResets.clear();
@@ -514,6 +542,9 @@ namespace EAT::Party
             RunRelease("Release");
         } else if (a_message.starts_with("T|")) {
             ReceiveTravel(a_message);
+        } else if (a_message.starts_with("S|") && a_message.size() > 2) {
+            SKSE::log::info("partner's scene step {}: running it here", a_message.substr(2));
+            Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(a_message.substr(2))));
         }
     }
 

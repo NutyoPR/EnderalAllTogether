@@ -57,8 +57,47 @@ Function ShareFrenzy(Actor akVictim, Actor akTarget, Float afDamageMult, Int aiS
 Actor[] Function ApplyVisionStart(FormList akRefs, FormList akFreeze) global native
 Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global native
 
+; A step of a cutscene that only the leader's game reaches in time (the others' copies of the scene wait for an NPC the
+; leader's game moves): the leader's game shares it and the others run it from OnPartySceneStep. Does nothing elsewhere.
+Function ShareSceneStep(String asStep) global native
+
+; True the first time asStep is claimed on this game since it loaded, so the leader's step and this game's own copy of
+; the scene don't both run it.
+Bool Function ClaimSceneStep(String asStep) global native
+
+; MQ06's High One vision (scene MQ06_SC1_PlayerEncountersHighOne, phase 10's end). That phase waits for Tealor to talk
+; to the player; on a member's game the leader's game moves him, so it only ended after the leader's conversation, when
+; the vision was already over (the 2026-12-19 test: no vision for the member at all). Stage 15 ends the vision; a vision
+; started after it would stay on for good.
+Function MQ06StartVision(_00E_MQ06_Functions akMQ06) global
+	If !akMQ06 || akMQ06.GetStageDone(15)
+		Return
+	EndIf
+	; A member elsewhere when the leader's vision starts keeps their own screen.
+	Actor kJespar = akMQ06._00E_MC_JesparREF
+	If kJespar && Game.GetPlayer().GetParentCell() != kJespar.GetParentCell()
+		Return
+	EndIf
+	If !ClaimSceneStep("MQ06Vision")
+		Return
+	EndIf
+	akMQ06.TurnActorsTranslucent()
+	; Stage 15 came during the vision's 2 s intro and EndVision already moved on (it sets stage 20 after removing the
+	; vision): what was just started has nothing left to end it.
+	If akMQ06.GetStageDone(20)
+		akMQ06._00E_MQ06_HighOneVisionLoop.Remove()
+	EndIf
+EndFunction
+
 
 ; ---- run by the plugin ----
+
+; A cutscene step the leader's game shared (ShareSceneStep).
+Function OnPartySceneStep(String asStep) global
+	If asStep == "MQ06Vision"
+		MQ06StartVision(Game.GetFormFromFile(0x0002EBA4, "Skyrim.esm") as _00E_MQ06_Functions)
+	EndIf
+EndFunction
 
 ; Undoes what scenes do to the player: vision effects, a black-hold fade, disabled controls. Runs on the partner's game
 ; when a scene releases the player elsewhere. While this player is meditating (the class menu) or riding (a horse, or

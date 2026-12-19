@@ -27,6 +27,5 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/SceneLog.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
-if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/PCH.h")
-endif()
+# Compiled once and reused by every source (it was force-included and compiled again for each).
+target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)

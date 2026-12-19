@@ -253,24 +253,30 @@ namespace EAT::Net
         return g_getLeader && InParty() ? g_getLeader() : 0;
     }
 
+    namespace
+    {
+        // IsReference() once HasPeers() is known.
+        bool IsReference(bool a_hasPeers)
+        {
+            if (!a_hasPeers)
+                return true;  // alone (or not in co-op): this game is the reference
+            const auto self = LocalId();
+            if (!self)
+                return true;
+            return LeaderId() == self;
+        }
+    }
+
     bool IsReference()
     {
-        if (!HasPeers())
-            return true;  // alone (or not in co-op): this game is the reference
-        const auto self = LocalId();
-        if (!self)
-            return true;
-        return LeaderId() == self;
+        return IsReference(HasPeers());
     }
 
-    void RefreshReference()
+    void RefreshSnapshots()
     {
-        g_referenceSnapshot = IsReference();
-    }
-
-    void RefreshPeers()
-    {
-        g_peersSnapshot = HasPeers();
+        const bool peers = HasPeers();  // once per frame: it locks and asks Skyrim Together
+        g_peersSnapshot = peers;
+        g_referenceSnapshot = IsReference(peers);
     }
 
     bool IsReferenceSnapshot()

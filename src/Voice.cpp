@@ -126,13 +126,6 @@ namespace EAT::Voice
                 func(manager, a_speaker);
         }
 
-        std::string Lower(std::string_view a_s)
-        {
-            std::string s(a_s);
-            std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            return s;
-        }
-
         // The voice file of a response, played from the speaker. Voice files ship as .fuz (voice + lip) or .xwm, and the
         // path may start with "Data\": try what's there.
         bool PlayVoice(RE::TESObjectREFR* a_speaker, const std::string& a_voice)

@@ -378,6 +378,75 @@ namespace EAT::Party
             static REL::Relocation<MoveTo_t> moveTo{ RELOCATION_ID(56227, 56626) };
             moveTo(player, player->CreateRefHandle(), cell, world, arrival.position, RE::NiPoint3(0.0f, 0.0f, arrival.angleZ));
         }
+
+        // ---- messages from the party (Apply) ----
+        // B|victim|target|mult|seconds: a partner's Eldritch Blood.
+        void ReceiveFrenzy(const std::string& a_message)
+        {
+            const auto parts = Split(std::string_view(a_message).substr(2), '|');
+            RE::FormID   victimId = 0, targetId = 0;
+            float        mult = 0.0f;
+            std::int32_t seconds = 0;
+            if (parts.size() != 4 || !ParseNumber(parts[0], victimId, 16) || !ParseNumber(parts[1], targetId, 16) ||
+                !ParseNumber(parts[2], mult) || mult < 0.0f || !ParseNumber(parts[3], seconds))
+                return;
+            if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
+                return;
+            std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
+            g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
+            ApplyFrenzies();  // right away when everything is here
+        }
+
+        // E|1|ms: a partner's Eye of the Storm started.
+        void ReceiveSlowTimeStart(std::uint32_t a_sender, const std::string& a_message)
+        {
+            std::int64_t ms = 0;
+            const auto   text = std::string_view(a_message).substr(4);
+            if (!ParseNumber(text, ms))
+                return;
+            // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
+            // several times ms. The caster leaving the party ends it too (OnPeerLeft).
+            g_slowTimeBy[a_sender] = NowMs() + (std::min)((std::clamp)(ms, std::int64_t{ 0 }, kMaxSlowTimeMs) * 4 + kSlowTimeGraceMs, kMaxSlowTimeMs);
+            g_slowedByParty = true;
+            SKSE::log::info("{}'s Eye of the Storm: slowing time here for {} ms", a_sender, ms);
+            SlowTimeHere(true);
+        }
+
+        // E|0: a partner's Eye of the Storm ended.
+        void ReceiveSlowTimeEnd(std::uint32_t a_sender)
+        {
+            if (g_slowTimeBy.erase(a_sender)) {
+                g_slowedByParty = !g_slowTimeBy.empty();
+                SKSE::log::info("{}'s Eye of the Storm ended{}", a_sender, g_slowTimeBy.empty() ? "" : " (another one still runs)");
+                if (g_slowTimeBy.empty())
+                    SlowTimeHere(false);
+            }
+        }
+
+        // T|marker, or T|marker|cell|worldspace|x|y|z|angle z: a partner travelled (ShareTravel).
+        void ReceiveTravel(const std::string& a_message)
+        {
+            const auto parts = Split(std::string_view(a_message).substr(2), '|');
+            const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
+            const auto number = [](std::string_view a_text, float& a_out) { return ParseNumber(a_text, a_out); };
+            Arrival arrival;
+            if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
+                return;
+            arrival.hasPlace = parts.size() == 7 && hex(parts[1], arrival.cell) && hex(parts[2], arrival.world) &&
+                               number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
+                               number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
+            // Not while a scene or meditation holds this player (controls off): being pulled out would break it.
+            if (const auto controls = RE::ControlMap::GetSingleton();
+                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
+                SKSE::log::info("partner travelled to {:X}, but this player is in a scene (controls off): staying", arrival.marker);
+                return;
+            }
+            arrival.untilMs = NowMs() + kArriveWaitMs;
+            if (g_arrival)
+                SKSE::log::info("partner travelled again before this player could follow: going to the newer place");
+            g_arrival = arrival;
+            TryArrive();  // usually right away, in this frame
+        }
     }
 
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
@@ -432,44 +501,11 @@ namespace EAT::Party
     void Apply(std::uint32_t a_sender, const std::string& a_message)
     {
         if (a_message.starts_with("B|")) {
-            // B|victim|target|mult|seconds
-            std::vector<std::string_view> parts;
-            for (std::string_view rest = std::string_view(a_message).substr(2);;) {
-                const auto bar = rest.find('|');
-                parts.push_back(rest.substr(0, bar));
-                if (bar == std::string_view::npos)
-                    break;
-                rest = rest.substr(bar + 1);
-            }
-            RE::FormID   victimId = 0, targetId = 0;
-            float        mult = 0.0f;
-            std::int32_t seconds = 0;
-            if (parts.size() != 4 || !ParseNumber(parts[0], victimId, 16) || !ParseNumber(parts[1], targetId, 16) ||
-                !ParseNumber(parts[2], mult) || mult < 0.0f || !ParseNumber(parts[3], seconds))
-                return;
-            if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
-                return;
-            std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
-            g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
-            ApplyFrenzies();  // right away when everything is here
+            ReceiveFrenzy(a_message);
         } else if (a_message.starts_with("E|1|")) {
-            std::int64_t ms = 0;
-            const auto   text = std::string_view(a_message).substr(4);
-            if (!ParseNumber(text, ms))
-                return;
-            // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
-            // several times ms. The caster leaving the party ends it too (OnPeerLeft).
-            g_slowTimeBy[a_sender] = NowMs() + (std::min)((std::clamp)(ms, std::int64_t{ 0 }, kMaxSlowTimeMs) * 4 + kSlowTimeGraceMs, kMaxSlowTimeMs);
-            g_slowedByParty = true;
-            SKSE::log::info("{}'s Eye of the Storm: slowing time here for {} ms", a_sender, ms);
-            SlowTimeHere(true);
+            ReceiveSlowTimeStart(a_sender, a_message);
         } else if (a_message == "E|0") {
-            if (g_slowTimeBy.erase(a_sender)) {
-                g_slowedByParty = !g_slowTimeBy.empty();
-                SKSE::log::info("{}'s Eye of the Storm ended{}", a_sender, g_slowTimeBy.empty() ? "" : " (another one still runs)");
-                if (g_slowTimeBy.empty())
-                    SlowTimeHere(false);
-            }
+            ReceiveSlowTimeEnd(a_sender);
         } else if (a_message == "W|mount") {
             SKSE::log::info("partner's Myrad flight ended: resetting their animation here");
             ScheduleMountResets();
@@ -477,34 +513,7 @@ namespace EAT::Party
             SKSE::log::info("partner released from a scene: releasing here too");
             RunRelease("Release");
         } else if (a_message.starts_with("T|")) {
-            // T|marker, or T|marker|cell|worldspace|x|y|z|angle z (ShareTravel)
-            std::vector<std::string_view> parts;
-            for (std::string_view rest = std::string_view(a_message).substr(2);;) {
-                const auto bar = rest.find('|');
-                parts.push_back(rest.substr(0, bar));
-                if (bar == std::string_view::npos)
-                    break;
-                rest.remove_prefix(bar + 1);
-            }
-            const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
-            const auto number = [](std::string_view a_text, float& a_out) { return ParseNumber(a_text, a_out); };
-            Arrival arrival;
-            if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
-                return;
-            arrival.hasPlace = parts.size() == 7 && hex(parts[1], arrival.cell) && hex(parts[2], arrival.world) &&
-                               number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
-                               number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
-            // Not while a scene or meditation holds this player (controls off): being pulled out would break it.
-            if (const auto controls = RE::ControlMap::GetSingleton();
-                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
-                SKSE::log::info("partner travelled to {:X}, but this player is in a scene (controls off): staying", arrival.marker);
-                return;
-            }
-            arrival.untilMs = NowMs() + kArriveWaitMs;
-            if (g_arrival)
-                SKSE::log::info("partner travelled again before this player could follow: going to the newer place");
-            g_arrival = arrival;
-            TryArrive();  // usually right away, in this frame
+            ReceiveTravel(a_message);
         }
     }
 

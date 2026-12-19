@@ -62,13 +62,6 @@ namespace EAT::GlobalSync
             return false;
         }
 
-        std::string Lower(std::string_view a_s)
-        {
-            std::string s(a_s);
-            std::ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            return s;
-        }
-
         Tracked* Find(std::string_view a_name)
         {
             const auto it = g_byName.find(Lower(a_name));
@@ -150,10 +143,15 @@ namespace EAT::GlobalSync
     {
         if (!g_inGame || Awaiting())
             return;  // waiting: last stays, so a change made meanwhile is still found (unless the leader's state replaces it)
+        const bool share = Net::HasPeersSnapshot();  // alone: changes are only noted (no one to tell, no message built)
         for (auto& t : g_tracked) {
             const float value = t.global->value;
             if (value == t.last || !std::isfinite(value))
                 continue;
+            if (!share) {
+                t.last = value;
+                continue;
+            }
             switch (t.entry->mode) {
             case SyncMode::kRelationship:
             case SyncMode::kCounter:
@@ -181,11 +179,7 @@ namespace EAT::GlobalSync
 
         if (kind == 'N') {  // part of the leader's state
             g_lastStateChunk = std::chrono::steady_clock::now();
-            std::size_t pos = 0;
-            while (pos < body.size()) {
-                const auto end = (std::min)(body.find(';', pos), body.size());
-                const auto item = body.substr(pos, end - pos);
-                pos = end + 1;
+            for (const auto item : Split(body, ';')) {
                 const auto eq = item.find('=');
                 float      value;
                 if (eq == std::string_view::npos || !ParseNumber(item.substr(eq + 1), value))

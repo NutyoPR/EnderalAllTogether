@@ -138,8 +138,7 @@ namespace
     {
         const bool connected = EAT::Net::IsConnected();
         if (connected) {
-            EAT::Net::RefreshReference();  // for IsDesignatedPlayer on script threads
-            EAT::Net::RefreshPeers();      // for ShareTravel on script threads
+            EAT::Net::RefreshSnapshots();  // for IsDesignatedPlayer, ShareTravel and the like on script threads
         }
         // Quitting to the main menu loads nothing, so neither kPreLoadGame nor the co-save revert comes: the old game
         // ends when the main menu opens, and the party's messages wait for the next one (Dispatch). Only when it opens:

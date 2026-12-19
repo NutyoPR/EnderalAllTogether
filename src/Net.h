@@ -43,13 +43,11 @@ namespace EAT::Net
     // party leader (SkyrimTogetherGetPartyLeaderId). True when playing alone.
     bool IsReference();
 
-    // IsReference() for script threads: a snapshot refreshed on the main thread every frame (RefreshReference), so
-    // scripts never call into Skyrim Together from their own thread.
-    void RefreshReference();
+    // IsReference() and HasPeers() for script threads: snapshots refreshed on the main thread every frame
+    // (RefreshSnapshots), so scripts never call into Skyrim Together from their own thread. Never refreshed from Skyrim
+    // Together's own thread either (a join reported before IsInParty turns true would clear the peers there).
+    void RefreshSnapshots();
     bool IsReferenceSnapshot();
-    // HasPeers() for script threads: refreshed on the main thread every frame (RefreshPeers), never from Skyrim Together's
-    // own thread (a join reported before IsInParty turns true would clear the peers there).
-    void RefreshPeers();
     bool HasPeersSnapshot();
 
     // The leader's player ID, 0 when not in a party.

@@ -62,8 +62,7 @@ namespace EAT::ObjectiveSync
 
         bool IsPersonal(const RE::TESQuest* a_quest)
         {
-            std::string id = a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "";
-            std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            const auto id = Lower(a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "");
             for (const auto part : kPersonal)
                 if (id.find(part) != std::string::npos)
                     return true;
@@ -203,13 +202,7 @@ namespace EAT::ObjectiveSync
         const std::string_view text(a_message);
         // "ON|<quest>:<objective>=<state>;..." (catch-up, packed) or "O|<quest>|<objective>|<state>" (one change)
         if (text.starts_with("ON|")) {
-            std::size_t pos = 3;
-            while (pos < text.size()) {
-                auto end = text.find(';', pos);
-                if (end == std::string_view::npos)
-                    end = text.size();
-                const auto item = text.substr(pos, end - pos);
-                pos = end + 1;
+            for (const auto item : Split(text.substr(3), ';')) {
                 const auto colon = item.find(':');
                 const auto equals = item.find('=');
                 RE::FormID    questId = 0;
@@ -223,15 +216,11 @@ namespace EAT::ObjectiveSync
             }
             return;
         }
-        const auto first = text.find('|', 2);
-        const auto second = first == std::string_view::npos ? first : text.find('|', first + 1);
-        if (second == std::string_view::npos)
-            return;
+        const auto    parts = Split(text.substr(2), '|');
         RE::FormID    questId = 0;
         std::uint16_t index = 0;
         std::uint8_t  state = 0;
-        if (!ParseNumber(text.substr(2, first - 2), questId, 16) || !ParseNumber(text.substr(first + 1, second - first - 1), index) ||
-            !ParseNumber(text.substr(second + 1), state))
+        if (parts.size() != 3 || !ParseNumber(parts[0], questId, 16) || !ParseNumber(parts[1], index) || !ParseNumber(parts[2], state))
             return;
         Receive(questId, index, state);
     }

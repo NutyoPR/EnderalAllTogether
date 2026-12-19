@@ -308,12 +308,7 @@ namespace EAT::SharedValues
             if (bar != std::string_view::npos)
                 Store(a_sender, body.substr(0, bar), body.substr(bar + 1), false);
         } else if (a_message.starts_with("KN|")) {
-            const std::string_view body = std::string_view(a_message).substr(3);
-            std::size_t            pos = 0;
-            while (pos < body.size()) {
-                const auto end = (std::min)(body.find(';', pos), body.size());
-                const auto item = body.substr(pos, end - pos);
-                pos = end + 1;
+            for (const auto item : Split(std::string_view(a_message).substr(3), ';')) {
                 if (const auto eq = item.find('='); eq != std::string_view::npos)
                     Store(a_sender, item.substr(0, eq), item.substr(eq + 1), true);
             }

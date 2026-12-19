@@ -25,6 +25,7 @@
 
 #include "GlobalSync.h"
 #include "Keys.h"
+#include "LineScripts.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
 #include "Papyrus.h"
@@ -76,10 +77,12 @@ namespace
             if (EAT::Net::IsReference())
                 SendState(a_sender);
         } else if (a_message.starts_with("X|") || a_message.starts_with("T|") || a_message.starts_with("W|") ||
-                   a_message.starts_with("E|") || a_message.starts_with("B|")) {
+                   a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("S|")) {
             EAT::Party::Apply(a_sender, a_message);
         } else if (a_message.starts_with("V|")) {
             EAT::Voice::Apply(a_message);
+        } else if (a_message.starts_with("L|")) {
+            EAT::LineScripts::Apply(a_message);
         } else if (a_message.starts_with("O|") || a_message.starts_with("ON|")) {
             EAT::ObjectiveSync::Apply(a_message);
         } else if (a_message.starts_with("K|") || a_message.starts_with("KC|") || a_message.starts_with("KN|")) {
@@ -116,6 +119,7 @@ namespace
             EAT::Party::Tick();
             EAT::SharedValues::Tick();
             EAT::Voice::Tick();
+            EAT::LineScripts::Tick();
         }
         EAT::Net::Pump();
         EAT::Papyrus::CheckCallRates();
@@ -204,6 +208,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::ObjectiveSync::Init();
             EAT::Keys::Install();
             EAT::Voice::Install();
+            EAT::LineScripts::Install();
             EAT::SceneLog::Install();
             EAT::Net::Connect(
                 [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)

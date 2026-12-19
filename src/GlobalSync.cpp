@@ -10,6 +10,7 @@
 
 #include "Net.h"
 #include "ObjectiveSync.h"
+#include "LineScripts.h"
 #include "Parse.h"
 #include "Party.h"
 #include "SceneLog.h"
@@ -124,6 +125,7 @@ namespace EAT::GlobalSync
         ObjectiveSync::OnGameUnloaded();
         Party::OnGameUnloaded();
         Voice::OnGameUnloaded();
+        LineScripts::OnGameUnloaded();
         SceneLog::OnGameUnloaded();
         SharedValues::OnGameUnloaded();
     }

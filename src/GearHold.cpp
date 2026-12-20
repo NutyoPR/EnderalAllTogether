@@ -22,6 +22,16 @@ namespace EAT::GearHold
         constexpr const char* kPartyDialogueMenu = "STR Party Dialogue Menu";
 
         steady_clock::time_point g_next{};
+        // What was last logged about a skip, so each is logged once when it starts.
+        int g_lastSkip = 0;
+
+        void LogSkipOnce(int a_reason, const char* a_text, std::size_t a_count)
+        {
+            if (g_lastSkip == a_reason)
+                return;
+            g_lastSkip = a_reason;
+            SKSE::log::info("gear hold: {} ({} items)", a_text, a_count);
+        }
 
         std::size_t ItemCount(RE::TESObjectREFR* a_ref)
         {
@@ -55,8 +65,15 @@ namespace EAT::GearHold
         const auto handler = RE::TESDataHandler::GetSingleton();
         const auto hold = handler ? handler->LookupForm<RE::TESObjectREFR>(kHoldLocal, "EnderalAllTogether.esp") : nullptr;
         const auto player = RE::PlayerCharacter::GetSingleton();
-        if (!mq05 || !mq06 || !chest || !hold || !player)
+        if (!mq05 || !mq06 || !chest || !hold || !player) {
+            static bool logged = false;
+            if (!logged) {
+                logged = true;
+                SKSE::log::warn("gear hold: off, a form is missing (MQ05 {}, MQ06 {}, chest {}, hold {}, player {})", mq05 != nullptr, mq06 != nullptr,
+                    chest != nullptr, hold != nullptr, player != nullptr);
+            }
             return;
+        }
 
         if (mq06->GetCurrentStageID() >= kMQ06AfterCalia) {
             if (!PlayerInControl())
@@ -70,8 +87,13 @@ namespace EAT::GearHold
         }
 
         // Before anyone can enter the chest's cell: Skyrim Together would replace this game's copy with the server's.
-        if (mq05->GetCurrentStageID() < kMQ05StripStage || player->GetParentCell() == chest->GetParentCell())
+        if (mq05->GetCurrentStageID() < kMQ05StripStage)
             return;
+        if (player->GetParentCell() == chest->GetParentCell()) {
+            if (const auto count = ItemCount(chest); count > 0)
+                LogSkipOnce(1, "MQ05's chest has items, left alone while this player is in its cell (Skyrim Together syncs it there)", count);
+            return;
+        }
         if (const auto count = ItemCount(chest); count > 0) {
             SKSE::log::info("gear hold: MQ05's chest has {} items of this game's player, holding them until Calia", count);
             Papyrus::Call("HoldGear", RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(chest), static_cast<RE::TESObjectREFR*>(hold)));

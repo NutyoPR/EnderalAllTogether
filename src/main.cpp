@@ -28,6 +28,7 @@
 #include "LineScripts.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
+#include "Outfits.h"
 #include "Papyrus.h"
 #include "Party.h"
 #include "SceneLog.h"
@@ -80,6 +81,8 @@ namespace
         } else if (a_message.starts_with("X|") || a_message.starts_with("T|") || a_message.starts_with("W|") ||
                    a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("S|")) {
             EAT::Party::Apply(a_sender, a_message);
+        } else if (a_message.starts_with("F|")) {
+            EAT::Outfits::Apply(a_sender, a_message);
         } else if (a_message.starts_with("V|")) {
             EAT::Voice::Apply(a_message);
         } else if (a_message.starts_with("L|")) {
@@ -200,6 +203,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
+    SKSE::GetPapyrusInterface()->Register(EAT::Outfits::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
     EAT::SharedValues::RegisterSerialization();
 

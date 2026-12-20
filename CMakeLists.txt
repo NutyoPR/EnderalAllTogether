@@ -26,7 +26,8 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/Keys.cpp
         src/Vision.cpp
         src/SceneLog.cpp
-        src/GearHold.cpp)
+        src/GearHold.cpp
+        src/Outfits.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 # Compiled once and reused by every source (it was force-included and compiled again for each).

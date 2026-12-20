@@ -38,12 +38,6 @@ SPELL_BEAM_LIFETIME = 0.2
 # The staves' heal effect: its own copy of the heal so it keeps the stream while Second Breath I shows Calia's beam.
 STAFF_HEALTH = 0x03000814
 RED_LIGHT, GOLD_LIGHT = 0x000ABEFE, 0x03000812  # MagicLightAbsorbHealthProjectile and our gold copy
-# Containers Skyrim Together leaves off the network (our STR fork reads this list, local ID 0x820): each player's game
-# keeps its own contents. MQ05's ritual and MQ06's vision move the player's whole inventory into MQ05ContainerREF on
-# each player's game; MQ10b's ending empties MQ10bLexilContainer into the player. Synced, the party's gear landed in
-# one chest anyone could empty, and a reward taken on one game was gone from the others'.
-LOCAL_CONTAINERS = 0x03000820
-LOCAL_CONTAINER_REFS = [0x0003BE55, 0x0010ACB8]  # MQ05ContainerREF, MQ10bLexilContainer (Skyrim.esm)
 GOLD = bytes([255, 196, 92])  # light colour (r, g, b)
 # A beam hits many times a second and every hit is a new effect on the target, so everything a hit shows is added again
 # each time. Hits use an empty impact data set (without any set the game played its default punch sound on every hit),
@@ -558,10 +552,8 @@ def main():
     # VisualEffect DATA: art object, effect shader, flags (none: no facing the target, no camera attach)
     visuals = [record("RFCT", HEAL_SWIRL, 0, [["EDID", b"_EAT_HealSwirlVFX\0"], ["DATA", struct.pack("<III", HEAL_SWIRL_ART, 0, 0)]])]
 
-    local_containers = [record("FLST", LOCAL_CONTAINERS, 0, [["EDID", b"_EAT_LocalContainers\0"]] +
-                               [["LNAM", struct.pack("<I", ref)] for ref in LOCAL_CONTAINER_REFS])]
-    count = len(local_containers) + len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 12  # and the 12 groups
-    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x821)],
+    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 11  # and the 11 groups
+    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x816)],
               ["CNAM", b"Enderal AllTogether\0"],
               ["SNAM", b"Co-op: Second Breath and the Staff of Healing are channeled golden beams; abilities don't slow time on one game only\0"]]
     for master in MASTERS:
@@ -572,7 +564,7 @@ def main():
         # Bethesda's group order. Spells and enchantments look up their effects while they load, so MGEF must come
         # first: with SPEL ahead of it Second Breath lost every effect ("No effects found") and crashed on cast.
         f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
-                group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("FLST", local_containers) + group("PERK", perks) + group("MESG", messages) +
+                group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages) +
                 group("RFCT", visuals))
     print(f"wrote {os.path.normpath(out)}: {len(effects)} effects, {len(enchantments)} enchantment, {len(spells)} spells, "
           f"{len(projectiles)} projectile, {len(perks)} perks")

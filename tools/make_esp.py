@@ -38,6 +38,13 @@ SPELL_BEAM_LIFETIME = 0.2
 # The staves' heal effect: its own copy of the heal so it keeps the stream while Second Breath I shows Calia's beam.
 STAFF_HEALTH = 0x03000814
 RED_LIGHT, GOLD_LIGHT = 0x000ABEFE, 0x03000812  # MagicLightAbsorbHealthProjectile and our gold copy
+# Where a player's gear waits from MQ05's ritual and MQ06's vision until they've spoken to Calia (GearHold.cpp): a chest
+# of its own in SichereTruhe, Enderal's holding cell that no player enters (its RemoveAllItems trash container is there),
+# so Skyrim Together, which syncs containers of the cell a player is in, never sees it; each game keeps its own player's
+# gear. Vanilla's chest, MQ05ContainerREF in SuntempleKuratorium, is synced: whoever reached it first kept their gear
+# and the others' was replaced by theirs. The cell is Enderal's own version, copied unchanged.
+GEAR_HOLD_CELL, GEAR_HOLD_CELL_BLOCK, GEAR_HOLD_CELL_SUBBLOCK = 0x0005BCD3, 9, 1  # SichereTruhe (interior block 9, sub-block 1)
+GEAR_HOLD, GEAR_HOLD_BASE = 0x03000820, 0x0003BE54  # persistent chest; base _00E_MQ05Container ("My Chest", doesn't respawn)
 GOLD = bytes([255, 196, 92])  # light colour (r, g, b)
 # A beam hits many times a second and every hit is a new effect on the target, so everything a hit shows is added again
 # each time. Hits use an empty impact data set (without any set the game played its default punch sound on every hit),
@@ -308,6 +315,26 @@ def group(label, records):
     return b"GRUP" + struct.pack("<I", 24 + len(body)) + label.encode() + struct.pack("<iHHI", 0, 0, 0, 0) + body
 
 
+def inner_group(label, kind, records):
+    """A group inside a top group: label is a number (interior block or sub-block) or a cell's form ID."""
+    body = b"".join(records)
+    return b"GRUP" + struct.pack("<IIiHHI", 24 + len(body), label, kind, 0, 0, 0) + body
+
+
+def gear_hold_cell(fs, fs_strings):
+    """CELL top group: SichereTruhe as Enderal has it, with the gear holder among its persistent references."""
+    typ, flags, subs = fs[GEAR_HOLD_CELL]
+    subs = [list(sub) for sub in subs]
+    delocalize(subs, fs_strings, ("FULL",))
+    cell = record("CELL", GEAR_HOLD_CELL, flags, subs)
+    holder = record("REFR", GEAR_HOLD, 0x400, [  # persistent
+        ["EDID", b"_EAT_GearHoldREF\0"],
+        ["NAME", struct.pack("<I", GEAR_HOLD_BASE)],
+        ["DATA", struct.pack("<6f", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)]])
+    children = inner_group(GEAR_HOLD_CELL, 6, [inner_group(GEAR_HOLD_CELL, 8, [holder])])  # cell children: persistent
+    return [inner_group(GEAR_HOLD_CELL_BLOCK, 2, [inner_group(GEAR_HOLD_CELL_SUBBLOCK, 3, [cell, children])])]
+
+
 def overwhelming_fever(sky, sky_strings):
     """Arcane fever 100: red image space, Magicka and Stamina drain effects, and the ability that holds them."""
     typ, flags, subs = sky[BERSERKER_IMOD]  # static (not animated) orange tint while Berserker lasts
@@ -377,7 +404,7 @@ def main():
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mod", "EnderalAllTogether.esp")
 
     want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS)
-    want_fs = set(OVERRIDE_MGEF) | set(SPELLS) | {ARCANE_FEVER} | set(NO_SLOW_TIME_FS)
+    want_fs = set(OVERRIDE_MGEF) | set(SPELLS) | {ARCANE_FEVER, GEAR_HOLD_CELL} | set(NO_SLOW_TIME_FS)
     sky = read_records(os.path.join(folder, "Skyrim.esm"), want_sky)
     fs = read_records(os.path.join(folder, FS), want_fs)
     missing = want_sky - set(sky) | want_fs - set(fs)
@@ -552,8 +579,9 @@ def main():
     # VisualEffect DATA: art object, effect shader, flags (none: no facing the target, no camera attach)
     visuals = [record("RFCT", HEAL_SWIRL, 0, [["EDID", b"_EAT_HealSwirlVFX\0"], ["DATA", struct.pack("<III", HEAL_SWIRL_ART, 0, 0)]])]
 
-    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 11  # and the 11 groups
-    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x816)],
+    cells = gear_hold_cell(fs, fs_strings)
+    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 11 + 7  # and the 11 groups; the cell, its chest and the CELL group with its 4 inner ones
+    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x821)],
               ["CNAM", b"Enderal AllTogether\0"],
               ["SNAM", b"Co-op: Second Breath and the Staff of Healing are channeled golden beams; abilities don't slow time on one game only\0"]]
     for master in MASTERS:
@@ -565,7 +593,7 @@ def main():
         # first: with SPEL ahead of it Second Breath lost every effect ("No effects found") and crashed on cast.
         f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
                 group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages) +
-                group("RFCT", visuals))
+                group("RFCT", visuals) + group("CELL", cells))
     print(f"wrote {os.path.normpath(out)}: {len(effects)} effects, {len(enchantments)} enchantment, {len(spells)} spells, "
           f"{len(projectiles)} projectile, {len(perks)} perks")
 

@@ -31,6 +31,7 @@
 #include "Papyrus.h"
 #include "Party.h"
 #include "SceneLog.h"
+#include "GearHold.h"
 #include "SharedValues.h"
 #include "Vision.h"
 #include "Voice.h"
@@ -166,6 +167,7 @@ namespace
             return;
         EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
         EAT::SceneLog::Tick();  // also when alone: a cutscene's leftovers are worth knowing solo too
+        EAT::GearHold::Tick();  // also when alone: the gear MQ05 and MQ06 take comes back after Calia
         if (!connected)
             return;
         const auto now = steady_clock::now();

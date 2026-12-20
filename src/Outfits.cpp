@@ -1,6 +1,7 @@
 #include "Outfits.h"
 
 #include <chrono>
+#include <cstring>
 #include <format>
 #include <unordered_map>
 
@@ -69,6 +70,23 @@ namespace EAT::Outfits
             return false;
         }
 
+        // A new, empty extra data list. Not `new RE::ExtraDataList`: in a build for every runtime CommonLib's class has no
+        // members (its accessors find them at the runtime's offsets), so it would get a few bytes and the game's
+        // constructor would write the whole list past them. The game's own size: 0x18 before 1.6.629, 0x20 since (the
+        // base list got a vtable). The leader's game crashed on Calia's next load from that (2026-12-21).
+        RE::ExtraDataList* NewExtraList()
+        {
+            const std::size_t size = REL::Module::IsAtLeast(SKSE::RUNTIME_SSE_1_6_629) ? 0x20 : 0x18;
+            const auto        memory = RE::malloc(size);
+            if (!memory)
+                return nullptr;
+            std::memset(memory, 0, size);
+            using Ctor = void(void*);
+            static REL::Relocation<Ctor> ctor{ RELOCATION_ID(11437, 11583) };  // the game's ExtraDataList constructor
+            ctor(memory);
+            return static_cast<RE::ExtraDataList*>(memory);
+        }
+
         // Puts an item of a_outfit into the actor's inventory through AddObjectToContainer, which Skyrim Together sends
         // to the other games. Marked as the outfit's, like Skyrim's own, so the next outfit change takes it away again.
         void AddOutfitItem(RE::Actor* a_actor, RE::TESForm* a_form, std::int32_t a_count, const RE::BGSOutfit* a_outfit)
@@ -78,11 +96,13 @@ namespace EAT::Outfits
             const auto object = static_cast<RE::TESBoundObject*>(a_form);
             if (HasOutfitItem(a_actor, object, a_outfit->GetFormID()))
                 return;
-            const auto tag = RE::BSExtraData::Create<RE::ExtraOutfitItem>();
-            if (!tag)
+            const auto list = NewExtraList();
+            const auto tag = list ? RE::BSExtraData::Create<RE::ExtraOutfitItem>() : nullptr;
+            if (!tag) {
+                SKSE::log::warn("outfit item {:X}: out of memory, left to the game", object->GetFormID());
                 return;
+            }
             tag->id = a_outfit->GetFormID();
-            const auto list = new RE::ExtraDataList();
             list->Add(tag);
             a_actor->AddObjectToContainer(object, list, a_count, nullptr);
         }

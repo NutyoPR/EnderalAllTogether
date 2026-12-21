@@ -5,7 +5,10 @@
 #include <format>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "Net.h"
 
@@ -47,6 +50,19 @@ namespace EAT::SceneLog
         RE::FormID                     g_polledScene = 0;  // main thread: the player's scene at the last Tick
         std::unordered_set<RE::FormID> g_playerScenes;   // scenes that began with the player and haven't ended
 
+        // Each playing scene's phase and since when. One that runs this long gets its actors logged once: a scene
+        // waiting on an actor (MQ06's Calia in the 2026-12-21 playtests) otherwise leaves nothing in the log.
+        constexpr auto kStallDelay = std::chrono::seconds(15);
+        struct OpenPhase
+        {
+            std::uint32_t     phase;
+            clock::time_point since;
+            bool              logged;
+        };
+        std::unordered_map<RE::FormID, OpenPhase> g_phases;
+        clock::time_point                          g_nextStallCheck{};
+
+
         const char* Role()
         {
             if (!Net::HasPeersSnapshot())
@@ -66,6 +82,34 @@ namespace EAT::SceneLog
             if (!quest)
                 return "no quest";
             return std::format("quest {:X} stage {}", quest->GetFormID(), quest->GetCurrentStageID());
+        }
+
+        // The scene's actors as they are now: package, AI, where, how far from the player.
+        void LogStall(RE::FormID a_sceneId, std::uint32_t a_phase, long long a_seconds)
+        {
+            const auto scene = RE::TESForm::LookupByID<RE::BGSScene>(a_sceneId);
+            const auto quest = scene ? scene->parentQuest : nullptr;
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            if (!scene || !quest || !player)
+                return;
+            const auto playerPos = player->GetPosition();
+            SKSE::log::warn("scene {:X} phase {} still running after {} s ({}, {}); player at ({:.0f}, {:.0f}, {:.0f}){}", a_sceneId, a_phase, a_seconds,
+                            Quest(scene), Role(), playerPos.x, playerPos.y, playerPos.z, HasPlayer(scene) ? ", in the scene" : "");
+            for (const auto aliasId : scene->actors) {
+                const auto ref = quest->GetAliasedRef(aliasId).get();
+                const auto actor = ref ? ref->As<RE::Actor>() : nullptr;
+                if (!actor) {
+                    SKSE::log::warn("  alias {}: no actor", aliasId);
+                    continue;
+                }
+                const auto pos = actor->GetPosition();
+                const auto package = actor->GetCurrentPackage();
+                const auto scenePlaying = actor->GetCurrentScene();
+                SKSE::log::warn("  alias {}: {}({:X}) package {:X}, AI {}, 3D {}, in scene {:X}, at ({:.0f}, {:.0f}, {:.0f}), {:.0f} from the player", aliasId,
+                                actor->GetDisplayFullName(), actor->GetFormID(), package ? package->GetFormID() : 0, actor->IsAIEnabled() ? "on" : "off",
+                                actor->Is3DLoaded() ? "loaded" : "not loaded", scenePlaying ? scenePlaying->GetFormID() : 0, pos.x, pos.y, pos.z,
+                                pos.GetDistance(playerPos));
+            }
         }
 
         // What is taken from the player, or empty when nothing is.
@@ -126,6 +170,7 @@ namespace EAT::SceneLog
                             g_checkAt = {};
                         }
                     } else {
+                        g_phases.erase(a_event->sceneId);
                         withPlayer = g_playerScenes.erase(a_event->sceneId) > 0;
                         if (withPlayer && g_playerScenes.empty())
                             g_checkAt = clock::now() + kLeftoverDelay;
@@ -152,8 +197,14 @@ namespace EAT::SceneLog
 
             RE::BSEventNotifyControl ProcessEvent(const RE::TESScenePhaseEvent* a_event, RE::BSTEventSource<RE::TESScenePhaseEvent>*) override
             {
-                if (a_event)
-                    SKSE::log::info("scene {:X} phase {} {}", a_event->sceneId, a_event->phaseIndex, a_event->type == 0 ? "begins" : "ends");
+                if (!a_event)
+                    return RE::BSEventNotifyControl::kContinue;
+                SKSE::log::info("scene {:X} phase {} {}", a_event->sceneId, a_event->phaseIndex, a_event->type == 0 ? "begins" : "ends");
+                std::scoped_lock l(g_lock);
+                if (a_event->type == 0)
+                    g_phases[a_event->sceneId] = {a_event->phaseIndex, clock::now(), false};
+                else if (const auto it = g_phases.find(a_event->sceneId); it != g_phases.end() && it->second.phase == a_event->phaseIndex)
+                    g_phases.erase(it);
                 return RE::BSEventNotifyControl::kContinue;
             }
         };
@@ -204,6 +255,22 @@ namespace EAT::SceneLog
                 g_polledScene = id;
             }
         }
+        if (const auto now = clock::now(); now >= g_nextStallCheck) {
+            g_nextStallCheck = now + std::chrono::seconds(1);
+            std::vector<std::pair<RE::FormID, OpenPhase>> stalled;
+            {
+                std::scoped_lock l(g_lock);
+                for (auto& [id, open] : g_phases) {
+                    if (!open.logged && now - open.since >= kStallDelay) {
+                        open.logged = true;
+                        stalled.emplace_back(id, open);
+                    }
+                }
+            }
+            for (const auto& [id, open] : stalled)
+                LogStall(id, open.phase, std::chrono::duration_cast<std::chrono::seconds>(now - open.since).count());
+        }
+
         RE::FormID scene = 0;
         {
             std::scoped_lock l(g_lock);
@@ -224,5 +291,6 @@ namespace EAT::SceneLog
         g_lastScene = 0;
         g_polledScene = 0;
         g_playerScenes.clear();
+        g_phases.clear();
     }
 }

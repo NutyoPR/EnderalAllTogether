@@ -385,7 +385,8 @@ def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else "."
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mod", "EnderalAllTogether.esp")
 
-    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS)
+    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS) \
+        | {chest for _, _, chest in LOCAL_CHESTS}
     want_fs = set(OVERRIDE_MGEF) | set(SPELLS) | {ARCANE_FEVER} | set(NO_SLOW_TIME_FS)
     sky = read_records(os.path.join(folder, "Skyrim.esm"), want_sky)
     fs = read_records(os.path.join(folder, FS), want_fs)

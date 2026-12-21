@@ -51,11 +51,16 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 - When a cutscene, vision or fade releases the player on one game, it releases everyone. No more black screen or frozen
   controls for whoever wasn't the leader.
 - NPCs placed by a scene are placed on one game only, so they don't freeze in place.
+- If your copy of a scene runs behind the leader's, it no longer grabs your controls after the leader's game already
+  let go, and late elevator or capsule rides don't throw you somewhere after the story moved you on.
+- **Conversations:** with Skyrim Together's party dialogue only the leader's game runs the conversation. What a line
+  does (characters appearing, visions starting, people walking off) now happens on everyone's game too.
 - Story scenes are heard by everyone. If your game skips an NPC's line in a scene, you get the leader's, with voice and
   subtitles.
 - **Myrad flights** take the whole party. The flight plays on the leader's game, everyone else's game loads the
   destination at the same time. When the leader lands, the flight animation also ends on everyone else's copy of the
   leader (before, they kept flying off into the distance until they reconnected).
+- **The boat to the Isle of Kor** takes the whole party, not just whoever asked the captain.
 - **The Ark signposts** and story teleports take the whole party along, wherever the other players are. If the
   destination isn't loaded on their game (another cell or an interior), they're moved to its position directly.
 - A player who is in a menu, a conversation, furniture or bleedout follows as soon as they're free (up to 30 seconds).
@@ -90,7 +95,10 @@ Requires `EnderalAllTogether.esp`.
 | `MQ02` *The Void* | The walk to Ark ends when the leader gets there, with Jespar. Before, a partner running ahead froze the leader's controls on the road while Jespar teleported off to the gate without them. |
 | `MQ03` *The First Steps* | The bench scene releases every player. |
 | `MQ04` *Taming the Waves* | What one player saves is saved for everyone, so no game destroys something another player saved. The combat music ends for everyone. |
-| `MQ11c` *A Song in the Silence* | The quest item only goes to whoever picked it up and is gone for everyone after. |
+| `MQ05` *Part of Something Momentous, Part II* | Each player's gear goes into their own copy of the chest and comes back to them. Before, whoever entered the room first got their gear in everyone's chest. |
+| `MQ06` *Part of Something Momentous, Part III* | Your gear is in your own chest. The vision starts for everyone when it starts for the leader, and never starts again after the party already left it (no red screen that won't go away). |
+| `MQ10b` *Part of Something Momentous, Part IV* | Lexil's documents are in every player's own chest. |
+| `MQ11c` *A Song in the Silence* | The quest item only goes to whoever picked it up and is gone for everyone after. Ketaron's theft only takes the item from the player it happens to, not from everyone. |
 | `NQ03` *Bad Vibrations* | The reward pays every player once, then it's gone for everyone. |
 | `NQ15` *The Voice from the Water* | Visions release every player, NPCs in its scenes don't freeze. |
 | `NQ17` *A Touching Effigy* | Talking paintings and statues are heard by everyone, with voice and subtitles. |
@@ -109,6 +117,8 @@ Requires `EnderalAllTogether.esp`.
 - **Bank:** your account is personal. Skyrim Together could replace the vault's gold with another player's copy and wipe
   a deposit; your balance is now kept in your own save.
 - **Icecaps:** each one eaten gives the whole party +1 carry weight, once.
+- **Things only you use:** the Forgotten Stories dismantling bench opens on your screen with your weapons, and pulling
+  the riddle chain only takes your controls, not your partner's.
 - **Tavern games** (Battle of Treomar, Morala's Dice): one player plays and the tables lock for everyone else. The
   others can watch from the same seat, and every bet, throw and result shows as a notification.
 - Sitting down for a smoke doesn't glitch out everyone else anymore. Go green.

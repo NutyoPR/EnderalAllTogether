@@ -36,7 +36,7 @@ namespace EAT
         { "_00E_MQ11a_TavernGuestsTalkedTo", SyncMode::kCounter },  // tavern guests talked to
         { "_00E_MQ11c_ButterfliesGlobal", SyncMode::kCounter },  // butterflies
         { "_00E_NQ02_KnowledgeGathered", SyncMode::kCounter },  // knowledge gathered
-        { "_00E_NQ13_MushroomsFound", SyncMode::kCounter },  // mushrooms found
+        { "_00E_NQ13MushrouumsFound", SyncMode::kCounter },  // mushrooms found (Enderal's spelling)
         { "_00E_NQ25_BooksRead", SyncMode::kCounter },  // Butcher of Ark books read
         { "FS_NQ09_SoulsCollected", SyncMode::kCounter },  // souls collected
         { "FS_NQR03_NessahPageCounter", SyncMode::kCounter },  // Nessah's pages
@@ -69,7 +69,8 @@ namespace EAT
         { "_00E_FS_NQR05_TharaelTrickedByFather", SyncMode::kSet },  // story choice
         { "_00E_FS_NQR_SQ_01_GaveSpecialGreeting", SyncMode::kSet },  // one-time dialogue
         { "_00E_FS_NQR_SQ_01_UnlockedAdvancedOptions", SyncMode::kSet },  // dialogue unlocked
-        { "_00E_FurniturePurchased", SyncMode::kSet },  // shared house furniture level (furniture itself: see bridge)
+        { "_00E_FurniturePurchasedMarket", SyncMode::kSet },  // shared house furniture level, per Ark house (furniture itself: see bridge)
+        { "_00E_FurniturePurchasedNoble", SyncMode::kSet },
         { "_00E_GaborGaboff_HadFlavourDialogue", SyncMode::kSet },  // one-time dialogue
         { "_00E_GolfurDialogueGlobal", SyncMode::kSet },  // dialogue state
         { "_00E_MQ04_SavedSevf", SyncMode::kSet },  // story outcome
@@ -80,19 +81,18 @@ namespace EAT
         { "_00E_MQ09Liar", SyncMode::kSet },  // story choice
         { "_00E_MQ11c_D2_SayOnce", SyncMode::kSet },  // one-time line
         { "_00E_MQ11c_RyneusBuried", SyncMode::kSet },  // story choice
-        { "_00E_MQ11c_RyneusPeacefulSolution", SyncMode::kSet },  // story choice
         { "_00E_MQ12a_MQ11aCleared", SyncMode::kSet },  // story progress
         { "_00E_MQ12a_MQ11cCleared", SyncMode::kSet },  // story progress
-        { "_00E_MQ12b_MQ11cCleared", SyncMode::kSet },  // story progress
         { "_00E_MQ13a_CaliaDump", SyncMode::kSet },  // romance outcome
         { "_00E_MQ13a_JesparDump", SyncMode::kSet },  // romance outcome
         { "_00E_MQ14_Readyfor10", SyncMode::kSet },  // story progress
         { "_00E_MuleOwned", SyncMode::kSet },  // shared mule
         { "_00E_NQ01FeuervogelDone", SyncMode::kSet },  // quest part done
         { "_00E_NQ01GipfenstuermerDone", SyncMode::kSet },  // quest part done
-        { "_00E_NQ01LaubmoeveneierDone", SyncMode::kSet },  // quest part done
+        { "_00E_NQ01LaubmoeveDone", SyncMode::kSet },  // quest part done
         { "_00E_NQ21_VynrootPurchased", SyncMode::kSet },  // quest item bought
-        { "_00E_NQ24_PlayerHouseOwned", SyncMode::kSet },  // shared house
+        { "_00E_NQ24_PlayerHouseMarketOwned", SyncMode::kSet },  // shared house
+        { "_00E_NQ24_PlayerHouseNobleOwned", SyncMode::kSet },
         { "_00E_NQ25_TalkedToMarius", SyncMode::kSet },  // story flag
         { "_00E_NQ_G_03_BroochHandedIn", SyncMode::kSet },  // quest item handed in
         { "_00E_NQ_G_05_TalkedAboutRodas", SyncMode::kSet },  // story flag
@@ -134,7 +134,7 @@ namespace EAT
         { "MQ12b_ArkUnderAttack", SyncMode::kSet },  // story state
         { "MQ15_SC4_ChopHeadFailsave", SyncMode::kSet },  // quest progress
         { "MQ17_JesparFinalCompanion", SyncMode::kSet },  // final companion choice
-        { "NQ05_BribedCileo", SyncMode::kSet },  // story choice
+        { "NQ05_BribedCielo", SyncMode::kSet },  // story choice
         { "NQ17_DefiedAndrasta", SyncMode::kSet },  // story choice
         { "NQ17_FreedRyz", SyncMode::kSet },  // story choice
         { "NQ17_SidedWithAndrasta", SyncMode::kSet },  // story choice

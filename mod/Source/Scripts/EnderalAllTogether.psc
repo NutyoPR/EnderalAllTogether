@@ -93,25 +93,6 @@ EndFunction
 ; ---- run by the plugin ----
 
 ; A cutscene step the leader's game shared (ShareSceneStep).
-; MQ05's ritual and MQ06's vision take the player's gear (GearHold.cpp). Each game keeps its own player's in a chest
-; no one reaches, _EAT_GearHoldREF, instead of the vanilla chest Skyrim Together syncs (whoever reached that first kept
-; their gear, the others lost theirs), and hands it back after Calia.
-Function HoldGear(ObjectReference akFrom, ObjectReference akHold = None) global
-	If !akHold
-		akHold = Game.GetFormFromFile(0x00000820, "EnderalAllTogether.esp") as ObjectReference
-	EndIf
-	If akFrom && akHold
-		akFrom.RemoveAllItems(akHold, False, True)
-	EndIf
-EndFunction
-
-Function ReturnHeldGear(ObjectReference akHold) global
-	If akHold && akHold.GetNumItems() > 0
-		akHold.RemoveAllItems(Game.GetPlayer(), False, True)
-		Debug.Notification("Your belongings were returned to you.")
-	EndIf
-EndFunction
-
 Function OnPartySceneStep(String asStep) global
 	If asStep == "MQ06Vision"
 		MQ06StartVision(Game.GetFormFromFile(0x0002EBA4, "Skyrim.esm") as _00E_MQ06_Functions)

@@ -61,9 +61,6 @@ EndFunction
 ;BEGIN FRAGMENT Fragment_39
 Function Fragment_39()
 ;BEGIN CODE
-; EAT: the gear goes to this game's own holder, not to the chest Skyrim Together syncs; SetUp's strip finds nothing
-; left to move. Back after Calia (GearHold.cpp).
-EnderalAllTogether.HoldGear(Game.GetPlayer())
 MQ06.SetUp()
 ;END CODE
 EndFunction

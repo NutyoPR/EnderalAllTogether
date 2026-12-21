@@ -138,30 +138,6 @@ in gameplay, not in menus or chat. It:
 
 This is your best friend btw.
 
-## Papyrus Tweaks NG (recommended)
-The mod is fast without it, but Papyrus Tweaks NG makes Enderal's own scripts a lot faster too. We benchmarked it, and
-these settings were the best balance. Use the same ini on every player:
-
-```ini
-[VM Tweaks (Tweaks that directly alter the script engine)]
-iMaxOpsPerFrame = 1000
-iStackDumpTimeoutMS = 15000
-
-[Experimental]
-bSpeedUpNativeCalls = true
-sScriptClassExclusions = <defaults>
-sScriptMethodPrefixesToExclude = <defaults>, Spline, Find, Interrupt, Fast, Make, Replace
-bBypassCorruptSaveMessage = false
-bIgnoreMemoryLimit = false
-```
-- `bSpeedUpNativeCalls` applies to every script in the game, Enderal's included. It only speeds up calls that read the
-  game state; calls that change the world (moving, enabling, adding items) stay on the main thread through the
-  exclusion list, because Skyrim Together hooks exactly those.
-- The extra exclusions cover calls the defaults miss: `SplineTranslateTo`, `FindClosestActor` and similar (they walk
-  actor lists Skyrim Together changes), `InterruptCast`, `FastTravel`, `MakePlayerFriend` and SKSE's `ReplaceHeadPart`.
-- `iMaxOpsPerFrame = 1000` measured best. Higher values made the world-changing calls slower.
-- Skyrim 1.7 needs Papyrus Tweaks NG 4.2.1 or newer. Keep `bLoadDebugInformation=1` in the game's ini.
-
 ## How the sync works
 - Every change is sent to the party the moment it happens: a choice, a counter going up, an objective, a shared value.
 - A player who joins, or loads a save while in the party, asks the leader for the party's state and takes it as it is.

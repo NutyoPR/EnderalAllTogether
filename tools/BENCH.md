@@ -40,11 +40,11 @@ bLoadDebugInformation=1
 ## Runs
 Note fps (MangoHud) for every run. Same save, same cell, same spot.
 
-| # | Build | Papyrus Tweaks | Command |
+| # | Build | Script speed-up mod | Command |
 |---|---|---|---|
-| 1 | current main | off (remove the DLL) | F8 |
-| 2 | current main | on, defaults, `iMaxOpsPerFrame=500` | same |
-| 3 | current main | on, `iMaxOpsPerFrame=1000`, speed-up on, recommended exclusions | same |
+| 1 | current main | off | F8 |
+| 2 | current main | on, defaults | same |
+| 3 | current main | on, tuned | same |
 | 4 | thread-safe natives (merged in main since PR #2: same as 3) | as 3 | same |
 | 5 | after tasks 1 + 1b | as 3 | same |
 | 6 | after tasks 1 + 1b | off | same (should still be fast) |
@@ -70,11 +70,11 @@ Expect today: ping roughly 100–250 ms (up to one 100 ms tick on each side plus
 (one message per tick). After task 1: ping near 2–3 frames, burst about the same as one ping.
 
 ## Reading the numbers
-- `A`: pure script work. Changes with `iMaxOpsPerFrame`.
+- `A`: pure script work.
 - `B`: read-only vanilla natives. About one frame per call without the speed-up (e.g. ~16.7 ms at 60 fps); a small
   fraction of that with it.
-- `C`: our natives. A frame per call on main; near zero on the thread-safe branch, with or without Papyrus Tweaks.
-  `IsDesignatedPlayer` stays a frame per call until 1b.a, unless Papyrus Tweaks speeds it up.
+- `C`: our natives. A frame per call on main; near zero on the thread-safe branch, with or without a script speed-up mod.
+  `IsDesignatedPlayer` stays a frame per call until 1b.a, unless a script speed-up mod speeds it up.
 - `D`/`E`: state changes. A frame per call in every config today; this is what the main-thread queue fixes
   (the bench measures the Papyrus pattern; add a batched native version to it when 1b.b exists).
 - Speed-up = run 1 ms / run N ms per test. Frames per call = ms per call / frame time.

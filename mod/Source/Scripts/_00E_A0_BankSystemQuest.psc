@@ -48,40 +48,8 @@ Bool Registered
 function Transfer(string TransferRate, string TransferAction)
 
 	bTransferInAction = True
-		EATRestoreBalance()
-		Deposited = iEATBalance ; EAT: your own balance, not whatever the shared box holds right now
+		UpdateZins()
 		GLBcurrent.setValue(Deposited)
-
-;	Zinsformel **********************************************************************************************
-
-		if Deposited < 100
-			ZinsPercent = 0.3
-		elseif Deposited > 99 && Deposited < 300
-			ZinsPercent = 0.5
-		elseif Deposited > 299 && Deposited < 400
-			ZinsPercent = 0.8
-		elseif Deposited > 399 && Deposited < 500
-			ZinsPercent = 1.2
-		elseif Deposited > 499 && Deposited < 600
-			ZinsPercent = 1.6
-		elseif Deposited > 599 && Deposited < 700
-			ZinsPercent = 1.9
-		elseif Deposited > 699 && Deposited < 800
-			ZinsPercent = 2.1
-		elseif Deposited > 799 && Deposited < 900
-			ZinsPercent = 2.4
-		elseif Deposited > 899 && Deposited < 1000
-			ZinsPercent = 2.6
-		elseif Deposited == 1000 || Deposited > 1000 
-			ZinsPercent = 2.8
-		endif
-					
-		Zins = iEATBalance /100.0 *ZinsPercent ; EAT: interest on your own balance
-		if Zins > 250
-			Zins = 250
-		endif
-		
-;	********************************************************************************************************
 
 		if TransferAction != "RecalculateZins"
 			If Registered == false 
@@ -215,40 +183,40 @@ function Transfer(string TransferRate, string TransferAction)
 		endif
 ENDfunction 
 
-Function ShowRootMenu()
-
+;	Zinsformel: the interest rate by balance, on your own balance (EAT: not whatever the shared box holds right now).
+Function UpdateZins()
 	EATRestoreBalance()
-	Deposited = iEATBalance ; EAT: the interest shown below goes by the current balance
-
+	Deposited = iEATBalance
 	if Deposited < 100
 		ZinsPercent = 0.3
-	elseif Deposited > 99 && Deposited < 300
+	elseif Deposited < 300
 		ZinsPercent = 0.5
-	elseif Deposited > 299 && Deposited < 400
+	elseif Deposited < 400
 		ZinsPercent = 0.8
-	elseif Deposited > 399 && Deposited < 500
+	elseif Deposited < 500
 		ZinsPercent = 1.2
-	elseif Deposited > 499 && Deposited < 600
+	elseif Deposited < 600
 		ZinsPercent = 1.6
-	elseif Deposited > 599 && Deposited < 700
+	elseif Deposited < 700
 		ZinsPercent = 1.9
-	elseif Deposited > 699 && Deposited < 800
+	elseif Deposited < 800
 		ZinsPercent = 2.1
-	elseif Deposited > 799 && Deposited < 900
+	elseif Deposited < 900
 		ZinsPercent = 2.4
-	elseif Deposited > 899 && Deposited < 1000
+	elseif Deposited < 1000
 		ZinsPercent = 2.6
-	elseif Deposited == 1000 || Deposited > 1000
+	else
 		ZinsPercent = 2.8
 	endif
-		
-	Zins = iEATBalance /100.0 *ZinsPercent ; EAT: interest on your own balance
-	
-	
+	Zins = iEATBalance / 100.0 * ZinsPercent
 	if Zins > 250
 		Zins = 250
-	endif		
+	endif
+EndFunction
 
+Function ShowRootMenu()
+
+	UpdateZins()
 	int iButton = _00E_BankSystem_Root.Show(iEATBalance, Zins, _00E_BankSystem_Beteiligungen.GetValue() as int, getplayer().GetItemCount(gold) as int)
 	
 	if iButton == 0

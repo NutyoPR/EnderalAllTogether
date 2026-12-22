@@ -153,39 +153,37 @@ State RealPlayer
 		EndIf
 		EATFeverOverwhelmed(iArcaneFever >= 100, false)
 
-		If isdead == False
-			If iArcaneFever >= 90 
-				iArcaneFeverWarnCounter -= 1
-				If iArcaneFeverWarnCounter <= 0
-					iArcaneFeverWarnCounter = 20
-					_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Critical, 5)
-				EndIf
-			Else ; iArcaneFever < 90
-				iArcaneFeverWarnCounter = 0 ; Reset
+		If iArcaneFever >= 90 
+			iArcaneFeverWarnCounter -= 1
+			If iArcaneFeverWarnCounter <= 0
+				iArcaneFeverWarnCounter = 20
+				_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Critical, 5)
 			EndIf
+		Else ; iArcaneFever < 90
+			iArcaneFeverWarnCounter = 0 ; Reset
+		EndIf
 
-			If iArcaneFever >= 40
-				If Player.HasSpell(_00E_Arkanistenfieber40) == False
-					Player.AddSpell(_00E_Arkanistenfieber40,0)
-					_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Worsen, 3)
-				EndIf
-			Else ; iArcaneFever < 40
-				If Player.HasSpell(_00E_Arkanistenfieber40)
-					Player.RemoveSpell(_00E_Arkanistenfieber40)
-					_00E_Player_sArcaneFever_Cure.Show()
-				EndIf
+		If iArcaneFever >= 40
+			If Player.HasSpell(_00E_Arkanistenfieber40) == False
+				Player.AddSpell(_00E_Arkanistenfieber40,0)
+				_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Worsen, 3)
 			EndIf
+		Else ; iArcaneFever < 40
+			If Player.HasSpell(_00E_Arkanistenfieber40)
+				Player.RemoveSpell(_00E_Arkanistenfieber40)
+				_00E_Player_sArcaneFever_Cure.Show()
+			EndIf
+		EndIf
 
-			If iArcaneFever >= 70
-				If Player.HasSpell(_00E_Arkanistenfieber70) == False
-					Player.AddSpell(_00E_Arkanistenfieber70,0)
-					_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Worsen, 4)
-				EndIf
-			Else ; iArcaneFever < 70
-				If Player.HasSpell(_00E_Arkanistenfieber70)
-					Player.RemoveSpell(_00E_Arkanistenfieber70)
-					_00E_Player_sArcaneFever_Cure.Show()
-				EndIf
+		If iArcaneFever >= 70
+			If Player.HasSpell(_00E_Arkanistenfieber70) == False
+				Player.AddSpell(_00E_Arkanistenfieber70,0)
+				_00E_HelpMessage.Show(_00E_Player_sArcaneFever_Worsen, 4)
+			EndIf
+		Else ; iArcaneFever < 70
+			If Player.HasSpell(_00E_Arkanistenfieber70)
+				Player.RemoveSpell(_00E_Arkanistenfieber70)
+				_00E_Player_sArcaneFever_Cure.Show()
 			EndIf
 		EndIf
 

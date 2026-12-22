@@ -21,13 +21,7 @@ Event OnLoad()
 		_00E_Questshader.Play(Self)
 		Count = True
 	endif
-    ; Failsave to ensure that leaving the cell does not stop the
-    ; pillars from rising.
-	if MoveStone == true
-		if ( Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214 )
-			RaiseStones()
-		endif
-	endif
+	RaiseUnfinishedStones()
 EndEvent
 
 Event OnCellAttach()
@@ -36,13 +30,7 @@ Event OnCellAttach()
 		MoveStone = True
 	EndIf
 	RegisterForModEvent("EnderalAllTogether_Shared", "OnEnderalAllTogetherShared")
-    ; Failsave to ensure that leaving the cell does not stop the
-    ; pillars from rising.
-	if MoveStone == true
-		if ( Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214 )
-			RaiseStones()
-		endif
-	endif
+	RaiseUnfinishedStones()
 endevent
 
 Event OnCellDetach()
@@ -93,8 +81,14 @@ Function RaiseStones()
 	Self.GetNthLinkedRef(7).Disable(True)
 	Utility.Wait(4.9)
 	Self.GetNthLinkedRef(9).Disable(True)
-	Activated = True
 	STR_Raising = False
+EndFunction
+
+; Failsave to ensure that leaving the cell does not stop the pillars from rising.
+Function RaiseUnfinishedStones()
+	if MoveStone && (Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214)
+		RaiseStones()
+	endif
 EndFunction
 
 Function StopSound()

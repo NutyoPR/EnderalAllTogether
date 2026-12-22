@@ -1,7 +1,8 @@
 #include "SharedValues.h"
 
 #include <algorithm>
-#include <charconv>
+#include <atomic>
+#include <chrono>
 #include <format>
 #include <map>
 #include <mutex>
@@ -9,6 +10,7 @@
 #include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
+#include "Parse.h"
 
 namespace EAT::SharedValues
 {
@@ -26,6 +28,13 @@ namespace EAT::SharedValues
         std::map<std::string, std::int32_t> g_values;
         std::map<std::string, std::int32_t> g_local;  // this save's own values (ClaimCountDelta), never shared
 
+        // This player's tavern game (_SAG_PlayCards_MainScript): while "tg:host" is set, "tg:beat" counts up every few
+        // seconds, so the others' games know the table is still taken (they let it go after 20 s without one).
+        constexpr auto                        kBeatPeriod = std::chrono::seconds(3);
+        std::atomic<bool>                     g_hosting{ false };
+        std::chrono::steady_clock::time_point g_nextBeat{};  // main thread
+        std::int32_t                          g_beat = 0;    // main thread
+
         // Party counters ("count:..."): changes travel as differences (KC|), so two players counting at the same moment
         // both count; a whole value (snapshot or K|) only ever raises the counter.
         bool IsCount(std::string_view a_key)
@@ -39,18 +48,38 @@ namespace EAT::SharedValues
             return a_key.starts_with("bench:");
         }
 
+        // Also not saved: a tavern game ("tg:..."), which lives only as long as the session it's played in. Saved, a game
+        // running at the time (or a crash during one) came back with the save and was sent to whoever joined later, who
+        // got asked to watch a game long over. A game running when someone joins still reaches them (the state sent to
+        // a joining player has it, and its heartbeat follows every few seconds).
+        bool IsSaved(std::string_view a_key)
+        {
+            return !IsTransient(a_key) && !a_key.starts_with("tg:");
+        }
+
         bool ValidKey(const std::string& a_key)
         {
             return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string::npos;
         }
 
-        void Announce(const std::string& a_key, std::int32_t a_value)
+        // a_join: part of the leader's state for this joining game, not something a party member just did.
+        void Announce(const std::string& a_key, std::int32_t a_value, bool a_join = false)
         {
             SKSE::ModCallbackEvent event{ "EnderalAllTogether_Shared", a_key.c_str(), static_cast<float>(a_value), nullptr };
             if (const auto source = SKSE::GetModCallbackEventSource())
                 source->SendEvent(&event);
-            // Scripts that can't listen for mod events (quest scripts) get it here: EnderalAllTogether.OnShared.
-            Papyrus::Call("OnShared", RE::MakeFunctionArguments(RE::BSFixedString(a_key), static_cast<std::int32_t>(a_value)));
+            // Scripts that can't listen for mod events (quest scripts) get it here: EnderalAllTogether.OnShared, or
+            // OnSharedJoin for the leader's state (no rewards for what the party collected before).
+            Papyrus::Call(a_join ? "OnSharedJoin" : "OnShared", RE::MakeFunctionArguments(RE::BSFixedString(a_key), static_cast<std::int32_t>(a_value)));
+        }
+
+        void SetAndQueue(const std::string& a_key, std::int32_t a_value)
+        {
+            {
+                std::scoped_lock l(g_lock);
+                g_values[a_key] = a_value;
+            }
+            Net::Queue(std::format("K|{}|{}", a_key, a_value));
         }
 
         // ---- Papyrus (EnderalAllTogether.psc) ----
@@ -64,11 +93,9 @@ namespace EAT::SharedValues
             const std::string key(a_key.c_str());
             if (!ValidKey(key))
                 return;
-            {
-                std::scoped_lock l(g_lock);
-                g_values[key] = a_value;
-            }
-            Net::Queue(std::format("K|{}|{}", key, a_value));
+            SetAndQueue(key, a_value);
+            if (key == "tg:host")
+                g_hosting = a_value != 0;  // the first beat follows within kBeatPeriod (Tick)
         }
 
         std::int32_t AddSharedCount(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_delta)
@@ -139,18 +166,30 @@ namespace EAT::SharedValues
             std::scoped_lock l(g_lock);
             if (!a_intfc->OpenRecord(kRecordValues, kRecordVersion))
                 return;
-            const auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return !IsTransient(a_entry.first); }));
+            // Never more than a load reads back (ReadCount refuses the whole record past kMaxSavedValues): the rest is lost,
+            // not everything.
+            auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return IsSaved(a_entry.first); }));
+            if (count > kMaxSavedValues || g_local.size() > kMaxSavedValues)
+                SKSE::log::error("{} shared and {} own values: only the first {} of each are saved", count, g_local.size(), kMaxSavedValues);
+            count = (std::min)(count, kMaxSavedValues);
             a_intfc->WriteRecordData(count);
+            std::uint32_t written = 0;
             for (const auto& [key, value] : g_values) {
-                if (IsTransient(key))
+                if (!IsSaved(key))
                     continue;
+                if (written++ == count)
+                    break;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
             if (!a_intfc->OpenRecord(kRecordLocal, kRecordLocalVersion))
                 return;
-            a_intfc->WriteRecordData(static_cast<std::uint32_t>(g_local.size()));
+            const auto localCount = (std::min)(static_cast<std::uint32_t>(g_local.size()), kMaxSavedValues);
+            a_intfc->WriteRecordData(localCount);
+            std::uint32_t localWritten = 0;
             for (const auto& [key, value] : g_local) {
+                if (localWritten++ == localCount)
+                    break;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
@@ -189,7 +228,7 @@ namespace EAT::SharedValues
             }
         }
 
-        // Called before a save loads and when returning to the main menu.
+        // Called before a save loads (and a new game starts); the main menu goes through OnGameUnloaded instead.
         void Revert(SKSE::SerializationInterface*)
         {
             {
@@ -200,18 +239,12 @@ namespace EAT::SharedValues
             GlobalSync::OnGameUnloaded();
         }
 
-        bool ParseValue(std::string_view a_text, std::int32_t& a_value)
-        {
-            const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_value);
-            return error == std::errc{} && end == a_text.data() + a_text.size();
-        }
-
-        // A change, or the leader's state for this joining game. Scripts hear about a value only when it changes. Party
-        // counters only ever go up from a whole value (their changes travel as differences, KC|).
-        void Store(std::uint32_t a_sender, std::string_view a_key, std::string_view a_value)
+        // A change, or the leader's state for this joining game (a_join). Scripts hear about a value only when it changes.
+        // Party counters only ever go up from a whole value (their changes travel as differences, KC|).
+        void Store(std::uint32_t a_sender, std::string_view a_key, std::string_view a_value, bool a_join)
         {
             std::int32_t value = 0;
-            if (!ParseValue(a_value, value) || a_key.empty() || a_key.size() > kMaxKeyLength)
+            if (!ParseNumber(a_value, value) || a_key.empty() || a_key.size() > kMaxKeyLength)
                 return;
             const std::string key(a_key);
             std::int32_t      old = 0;
@@ -224,8 +257,8 @@ namespace EAT::SharedValues
                     return;
                 g_values[key] = value;
             }
-            SKSE::log::info("shared {} {} -> {} (from {})", key, old, value, a_sender);
-            Announce(key, value);
+            SKSE::log::info("shared {} {} -> {} (from {}{})", key, old, value, a_sender, a_join ? ", joining" : "");
+            Announce(key, value, a_join);
         }
     }
 
@@ -259,7 +292,7 @@ namespace EAT::SharedValues
             if (bar == std::string_view::npos || !IsCount(body.substr(0, bar)) || bar > kMaxKeyLength)
                 return;
             const auto text = body.substr(bar + 1);
-            if (std::from_chars(text.data(), text.data() + text.size(), delta).ec != std::errc{} || delta == 0)
+            if (!ParseNumber(text, delta) || delta == 0)
                 return;
             const std::string key(body.substr(0, bar));
             std::int32_t      value = 0;
@@ -273,16 +306,11 @@ namespace EAT::SharedValues
             const std::string_view body = std::string_view(a_message).substr(2);
             const auto             bar = body.find('|');
             if (bar != std::string_view::npos)
-                Store(a_sender, body.substr(0, bar), body.substr(bar + 1));
+                Store(a_sender, body.substr(0, bar), body.substr(bar + 1), false);
         } else if (a_message.starts_with("KN|")) {
-            const std::string_view body = std::string_view(a_message).substr(3);
-            std::size_t            pos = 0;
-            while (pos < body.size()) {
-                const auto end = (std::min)(body.find(';', pos), body.size());
-                const auto item = body.substr(pos, end - pos);
-                pos = end + 1;
+            for (const auto item : Split(std::string_view(a_message).substr(3), ';')) {
                 if (const auto eq = item.find('='); eq != std::string_view::npos)
-                    Store(a_sender, item.substr(0, eq), item.substr(eq + 1));
+                    Store(a_sender, item.substr(0, eq), item.substr(eq + 1), true);
             }
         }
     }
@@ -303,5 +331,28 @@ namespace EAT::SharedValues
         }
         if (chunk.size() > 3)
             Net::Queue(std::move(chunk), a_to, true);
+    }
+
+    void Tick()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (!g_hosting) {
+            g_nextBeat = now + kBeatPeriod;
+            return;
+        }
+        if (now < g_nextBeat)
+            return;
+        g_nextBeat = now + kBeatPeriod;
+        SetAndQueue("tg:beat", ++g_beat);
+    }
+
+    void OnGameUnloaded()
+    {
+        g_hosting = false;
+        // Back on the main menu SKSE doesn't revert (Revert does this before a load): a new game started from there
+        // must not begin with the last game's values.
+        std::scoped_lock l(g_lock);
+        g_values.clear();
+        g_local.clear();
     }
 }

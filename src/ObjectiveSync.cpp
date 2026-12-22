@@ -2,16 +2,18 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cctype>
-#include <charconv>
 #include <format>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
+#include "Parse.h"
 
 namespace EAT::ObjectiveSync
 {
@@ -38,8 +40,15 @@ namespace EAT::ObjectiveSync
         std::unordered_map<std::uint64_t, std::size_t>  g_index;
         std::unordered_map<std::uint64_t, std::uint8_t> g_pending;  // from the party, for quests not running here yet
         // Party states handed to Papyrus and not applied yet: until then the old state here isn't a change to report,
-        // and the same state arriving again isn't handed over twice.
-        std::unordered_map<std::uint64_t, std::uint8_t> g_fromParty;
+        // and the same state arriving again isn't handed over twice. One that hasn't applied after kFromPartyExpiry
+        // never will (the quest stopped meanwhile, the call was dropped): forgotten, so the next one gets through.
+        struct FromParty
+        {
+            std::uint8_t                          state;
+            std::chrono::steady_clock::time_point at;
+        };
+        constexpr auto                               kFromPartyExpiry = std::chrono::seconds(10);
+        std::unordered_map<std::uint64_t, FromParty> g_fromParty;
 
         std::uint64_t KeyOf(RE::FormID a_quest, std::uint16_t a_index)
         {
@@ -54,8 +63,7 @@ namespace EAT::ObjectiveSync
 
         bool IsPersonal(const RE::TESQuest* a_quest)
         {
-            std::string id = a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "";
-            std::transform(id.begin(), id.end(), id.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            const auto id = Lower(a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "");
             for (const auto part : kPersonal)
                 if (id.find(part) != std::string::npos)
                     return true;
@@ -90,23 +98,17 @@ namespace EAT::ObjectiveSync
             const auto key = KeyOf(a_questId, a_index);
             if (!quest->IsRunning()) {
                 auto& pending = g_pending[key];
-                if (Rank(a_state) > Rank(pending))
+                // Shown beats hidden at the same rank (completed 2 -> completed and shown 3, failed 4 -> 5).
+                if (Rank(a_state) > Rank(pending) || a_state == (pending | 1))
                     pending = a_state;
                 return;
             }
-            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second) >= Rank(a_state))
+            if (const auto sent = g_fromParty.find(key); sent != g_fromParty.end() && Rank(sent->second.state) >= Rank(a_state))
                 return;  // already on its way through Papyrus
             if (const auto it = g_index.find(key); it != g_index.end())
                 g_objectives[it->second].last = a_state;  // what the party sent is not a change made here: don't send it back
-            g_fromParty[key] = a_state;
+            g_fromParty[key] = { a_state, std::chrono::steady_clock::now() };
             ApplyNow(quest, a_index, a_state);
-        }
-
-        template <class T>
-        bool Parse(std::string_view a_text, T& a_out, int a_base = 10)
-        {
-            const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out, a_base);
-            return error == std::errc{} && end == a_text.data() + a_text.size();
         }
     }
 
@@ -155,13 +157,18 @@ namespace EAT::ObjectiveSync
     void Poll()
     {
         const bool share = Net::HasPeers();
+        const bool awaiting = GlobalSync::AwaitingState();
+        // Waiting for the leader's state: an objective this save sets as it loads isn't sent (and stays a change, found
+        // once the wait is over, unless the leader's state replaces it).
         for (auto& watched : g_objectives) {
+            if (awaiting)
+                break;
             const std::uint8_t state = watched.objective->state.underlying();
             if (watched.last == state)
                 continue;
             const auto key = KeyOf(watched.quest->GetFormID(), watched.objective->index);
             // A party update still on its way through Papyrus: don't take the old state for a change.
-            if (const auto from = g_fromParty.find(key); from != g_fromParty.end() && Rank(state) < Rank(from->second))
+            if (const auto from = g_fromParty.find(key); from != g_fromParty.end() && Rank(state) < Rank(from->second.state))
                 continue;
             const bool forward = Rank(state) > Rank(watched.last);
             watched.last = state;
@@ -179,7 +186,7 @@ namespace EAT::ObjectiveSync
                 if (Rank(it->second) > Rank(objective->state.underlying())) {
                     if (const auto known = g_index.find(it->first); known != g_index.end())
                         g_objectives[known->second].last = it->second;
-                    g_fromParty[it->first] = it->second;
+                    g_fromParty[it->first] = { it->second, std::chrono::steady_clock::now() };
                     ApplyNow(quest, index, it->second);
                 }
                 it = g_pending.erase(it);
@@ -187,10 +194,13 @@ namespace EAT::ObjectiveSync
                 ++it;
             }
         }
-        // Party states that have applied here: nothing more to wait for (keeps the map to what's still on its way).
-        std::erase_if(g_fromParty, [](const auto& a_entry) {
+        // Party states that have applied here, or never will: nothing more to wait for (keeps the map to what's still on
+        // its way).
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(g_fromParty, [now](const auto& a_entry) {
             const auto it = g_index.find(a_entry.first);
-            return it == g_index.end() || Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second);
+            return it == g_index.end() || now - a_entry.second.at >= kFromPartyExpiry ||
+                   Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second.state);
         });
     }
 
@@ -199,35 +209,25 @@ namespace EAT::ObjectiveSync
         const std::string_view text(a_message);
         // "ON|<quest>:<objective>=<state>;..." (catch-up, packed) or "O|<quest>|<objective>|<state>" (one change)
         if (text.starts_with("ON|")) {
-            std::size_t pos = 3;
-            while (pos < text.size()) {
-                auto end = text.find(';', pos);
-                if (end == std::string_view::npos)
-                    end = text.size();
-                const auto item = text.substr(pos, end - pos);
-                pos = end + 1;
+            for (const auto item : Split(text.substr(3), ';')) {
                 const auto colon = item.find(':');
                 const auto equals = item.find('=');
                 RE::FormID    questId = 0;
                 std::uint16_t index = 0;
                 std::uint8_t  state = 0;
                 if (colon == std::string_view::npos || equals == std::string_view::npos || equals < colon ||
-                    !Parse(item.substr(0, colon), questId, 16) || !Parse(item.substr(colon + 1, equals - colon - 1), index) ||
-                    !Parse(item.substr(equals + 1), state))
+                    !ParseNumber(item.substr(0, colon), questId, 16) || !ParseNumber(item.substr(colon + 1, equals - colon - 1), index) ||
+                    !ParseNumber(item.substr(equals + 1), state))
                     continue;
                 Receive(questId, index, state);
             }
             return;
         }
-        const auto first = text.find('|', 2);
-        const auto second = first == std::string_view::npos ? first : text.find('|', first + 1);
-        if (second == std::string_view::npos)
-            return;
+        const auto    parts = Split(text.substr(2), '|');
         RE::FormID    questId = 0;
         std::uint16_t index = 0;
         std::uint8_t  state = 0;
-        if (!Parse(text.substr(2, first - 2), questId, 16) || !Parse(text.substr(first + 1, second - first - 1), index) ||
-            !Parse(text.substr(second + 1), state))
+        if (parts.size() != 3 || !ParseNumber(parts[0], questId, 16) || !ParseNumber(parts[1], index) || !ParseNumber(parts[2], state))
             return;
         Receive(questId, index, state);
     }

@@ -38,6 +38,15 @@ SPELL_BEAM_LIFETIME = 0.2
 # The staves' heal effect: its own copy of the heal so it keeps the stream while Second Breath I shows Calia's beam.
 STAFF_HEALTH = 0x03000814
 RED_LIGHT, GOLD_LIGHT = 0x000ABEFE, 0x03000812  # MagicLightAbsorbHealthProjectile and our gold copy
+# Chests whose contents stay on each player's own game. Skyrim Together leaves a faction's jail container (the chest a
+# faction keeps an arrested player's belongings in) off the network (client ObjectService, #893), so each of these
+# chests is the jail container of an otherwise empty faction of ours: nobody is in it and it tracks no crime, so it never
+# arrests anyone. MQ05's ritual and MQ06's vision move the player's whole inventory into MQ05ContainerREF; MQ10b's
+# ending empties MQ10bLexilContainer into the player. Synced, whoever entered the cell first kept their copy and
+# everyone after got it in place of their own. Both are persistent references in Enderal's Skyrim.esm.
+LOCAL_CHESTS = [(0x03000821, b"_EAT_LocalChestMQ05", 0x0003BE55),  # MQ05ContainerREF
+                (0x03000822, b"_EAT_LocalChestMQ10b", 0x0010ACB8)]  # MQ10bLexilContainer
+HIDDEN_FROM_PLAYER = 0x1  # faction flag
 GOLD = bytes([255, 196, 92])  # light colour (r, g, b)
 # A beam hits many times a second and every hit is a new effect on the target, so everything a hit shows is added again
 # each time. Hits use an empty impact data set (without any set the game played its default punch sound on every hit),
@@ -376,7 +385,8 @@ def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else "."
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mod", "EnderalAllTogether.esp")
 
-    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS)
+    want_sky = {0x0001CEA7, 0x0004E93F, STAFF_ENCH, BEAM_SOURCE, SPELL_BEAM_SOURCE, QUICK_REFLEXES_SPELL, BEAM_POP_SOURCE, ABILITY_SCREEN, RED_LIGHT, FEVER_STAGE_40, DAMAGE_HEALTH_CONSTANT, BERSERKER_IMOD} | set(PERK_TEXT) | set(NO_SLOW_TIME_SKY) | set(SELECTION_SPELLS) \
+        | {chest for _, _, chest in LOCAL_CHESTS}
     want_fs = set(OVERRIDE_MGEF) | set(SPELLS) | {ARCANE_FEVER} | set(NO_SLOW_TIME_FS)
     sky = read_records(os.path.join(folder, "Skyrim.esm"), want_sky)
     fs = read_records(os.path.join(folder, FS), want_fs)
@@ -552,8 +562,10 @@ def main():
     # VisualEffect DATA: art object, effect shader, flags (none: no facing the target, no camera attach)
     visuals = [record("RFCT", HEAL_SWIRL, 0, [["EDID", b"_EAT_HealSwirlVFX\0"], ["DATA", struct.pack("<III", HEAL_SWIRL_ART, 0, 0)]])]
 
-    count = len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 12
-    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x816)],
+    factions = [record("FACT", fid, 0, [["EDID", edid + b"\0"], ["DATA", struct.pack("<I", HIDDEN_FROM_PLAYER)],
+                                        ["PLCN", struct.pack("<I", chest)]]) for fid, edid, chest in LOCAL_CHESTS]
+    count = len(factions) + len(effects) + len(enchantments) + len(spells) + len(projectiles) + len(impacts) + len(perks) + len(fever_imods) + len(explosions) + len(lights) + len(messages) + len(visuals) + 12  # and the 12 groups
+    header = [["HEDR", struct.pack("<fII", 1.71, count, 0x823)],
               ["CNAM", b"Enderal AllTogether\0"],
               ["SNAM", b"Co-op: Second Breath and the Staff of Healing are channeled golden beams; abilities don't slow time on one game only\0"]]
     for master in MASTERS:
@@ -563,7 +575,7 @@ def main():
     with open(out, "wb") as f:
         # Bethesda's group order. Spells and enchantments look up their effects while they load, so MGEF must come
         # first: with SPEL ahead of it Second Breath lost every effect ("No effects found") and crashed on cast.
-        f.write(tes4 + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
+        f.write(tes4 + group("FACT", factions) + group("MGEF", effects) + group("ENCH", enchantments) + group("SPEL", spells) + group("LIGH", lights) +
                 group("PROJ", projectiles) + group("EXPL", explosions) + group("IPDS", impacts) + group("IMAD", fever_imods) + group("PERK", perks) + group("MESG", messages) +
                 group("RFCT", visuals))
     print(f"wrote {os.path.normpath(out)}: {len(effects)} effects, {len(enchantments)} enchantment, {len(spells)} spells, "

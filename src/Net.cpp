@@ -97,7 +97,6 @@ namespace EAT::Net
                 else
                     g_peers.erase(a_player);
             }
-            RefreshReference();
             if (g_onPeer)
                 g_onPeer(a_player, a_joined);
         }
@@ -147,6 +146,11 @@ namespace EAT::Net
             SKSE::log::warn("message contains the packing separator, not sent: {}", a_message.substr(0, 40));
             return;
         }
+        // Alone (in no party, or the only one in it), a message for the whole party reaches nobody: the send would only
+        // use up the budget. Peers as of this frame (the snapshot: callers include script threads). "R" goes anyway: it is
+        // queued the moment someone joins, possibly before this frame's snapshot.
+        if (a_to == 0 && !g_peersSnapshot && a_message != "R")
+            return;
         std::scoped_lock l(g_lock);
         auto& queue = a_bulk ? g_bulk : g_urgent;
         if (a_message == "R")  // one pending state request is enough
@@ -210,8 +214,17 @@ namespace EAT::Net
             return;
         g_tokens -= 1.0;
         const auto result = to ? g_api->SendTo(g_channel, to, packet.data(), packet.size()) : g_api->Send(g_channel, packet.data(), packet.size());
-        if (result == SkyrimTogether::SendResult::kTooLarge || result == SkyrimTogether::SendResult::kBadChannel)
+        if (result == SkyrimTogether::SendResult::kTooLarge || result == SkyrimTogether::SendResult::kBadChannel) {
             SKSE::log::warn("message rejected ({}): {}", static_cast<int>(result), packet.substr(0, 40));
+        } else if (result != SkyrimTogether::SendResult::kOk) {
+            // Not connected or not in a party (the party ended between queueing and now): lost. Once a minute at most.
+            static std::chrono::steady_clock::time_point lastLogged{};
+            if (const auto now = std::chrono::steady_clock::now(); now - lastLogged > std::chrono::minutes(1)) {
+                lastLogged = now;
+                SKSE::log::info("message not sent ({}): {}", result == SkyrimTogether::SendResult::kNotConnected ? "not connected" : "not in a party",
+                                packet.substr(0, 40));
+            }
+        }
     }
 
     bool InParty()
@@ -240,24 +253,30 @@ namespace EAT::Net
         return g_getLeader && InParty() ? g_getLeader() : 0;
     }
 
+    namespace
+    {
+        // IsReference() once HasPeers() is known.
+        bool IsReference(bool a_hasPeers)
+        {
+            if (!a_hasPeers)
+                return true;  // alone (or not in co-op): this game is the reference
+            const auto self = LocalId();
+            if (!self)
+                return true;
+            return LeaderId() == self;
+        }
+    }
+
     bool IsReference()
     {
-        if (!HasPeers())
-            return true;  // alone (or not in co-op): this game is the reference
-        const auto self = LocalId();
-        if (!self)
-            return true;
-        return LeaderId() == self;
+        return IsReference(HasPeers());
     }
 
-    void RefreshReference()
+    void RefreshSnapshots()
     {
-        g_referenceSnapshot = IsReference();
-    }
-
-    void RefreshPeers()
-    {
-        g_peersSnapshot = HasPeers();
+        const bool peers = HasPeers();  // once per frame: it locks and asks Skyrim Together
+        g_peersSnapshot = peers;
+        g_referenceSnapshot = IsReference(peers);
     }
 
     bool IsReferenceSnapshot()

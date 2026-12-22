@@ -1,5 +1,5 @@
 #pragma once
-// Force-included into every source of the plugin (see CMakeLists.txt).
+// The precompiled header of every source of the plugin (see CMakeLists.txt).
 #include "SKSE/Impl/PCH.h"
 #include "RE/Skyrim.h"
 #include "SKSE/SKSE.h"

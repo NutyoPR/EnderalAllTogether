@@ -113,7 +113,11 @@ State MarkTargets
 		MAGConjurePortal.Play(PlayerREF)
 		A2_EldritchBlood_PlayerForScript.EnterMarkingMode(1800, Self as _00E_A2_EldritchBloodPlayerSC)
 		Wait(0.5)
-		_00E_A2_EldritchBloodSelectionHoldIMOD.ApplyCrossFade(1.5)
+		; Enderal AllTogether: not if the selection ended during the wait (NotMarkedClearUp already removed the effect and
+		; would leave it on for good) or moved on to its effect.
+		If GetState() == "MarkTargets" && _00E_A2_EldritchBloodGlobal.GetValueInt() != 0
+			_00E_A2_EldritchBloodSelectionHoldIMOD.ApplyCrossFade(1.5)
+		EndIf
 
 	EndEvent
 

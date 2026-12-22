@@ -415,11 +415,13 @@ Event OnUpdate()
 	; Cleared first: a hit arriving while this runs registers the next update itself.
 	bEATUpdating = false
 	float fNow = Utility.GetCurrentRealTime()
+	; A hit time later than now comes from before the game was restarted (the real-time clock starts again at 0): a
+	; channel saved while it ran is over.
 	bool bHealing = false
 	int i = 0
 	While kEATHealTargets && i < kEATHealTargets.Length
 		If kEATHealTargets[i]
-			If fNow - fEATHealLastHit[i] >= EAT_BEAM_END
+			If fNow < fEATHealLastHit[i] || fNow - fEATHealLastHit[i] >= EAT_BEAM_END
 				EATHealFX(i, false)
 			Else
 				bHealing = true
@@ -427,7 +429,7 @@ Event OnUpdate()
 		EndIf
 		i += 1
 	EndWhile
-	If bEATFeverActive && fNow - fEATFeverLastHit >= EAT_BEAM_END
+	If bEATFeverActive && (fNow < fEATFeverLastHit || fNow - fEATFeverLastHit >= EAT_BEAM_END)
 		bEATFeverActive = false
 		If fEATFeverTotal > 0.0
 			Message kMsg = Game.GetFormFromFile(0x00036F95, "Skyrim.esm") as Message ; _00E_Player_sArcaneFeverIncreased

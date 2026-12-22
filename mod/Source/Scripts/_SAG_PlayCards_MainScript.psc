@@ -78,7 +78,7 @@ int Function Step01() ; place your bet
     if PlayerBet <= 0
 		FinishGameAndClearUp()
 	elseif PlayerBet > MaxBet
-		Step01()
+		Return Step01() ; Enderal AllTogether: the bet asked again is the bet
 	else
     PlayerPurse.EnableNoWait(true)
     OpponentBet = utility.RandomInt(PlayerBet +(-3) , PlayerBet +5)
@@ -633,7 +633,8 @@ ObjectReference Property BeeHive Auto
 ; The player's game shares, through EnderalAllTogether.ShareValue:
 ;   tg:game  1 cards, 2 dice        tg:opp   the opponent's form ID
 ;   tg:host  a token while a game runs, 0 when it's over
-;   tg:beat  a counter every few seconds while it runs (a crashed or gone player's game unlocks after 20 s)
+;   tg:beat  a counter every few seconds while it runs, sent by the plugin (scripts don't run while the game's
+;            message boxes are open); a crashed or gone player's game unlocks after 20 s
 ;   tg:g0..  which card, die, coin or purse of each group lies on the table (index + 1, 0 = none)
 ;   tg:step  what just happened (sequence * 100 + code), with its numbers in tg:n1 and tg:n2 (sent first)
 ; Those values arrive in the partners' games through EnderalAllTogether.OnShared, which calls EATOnShared here (on
@@ -653,8 +654,6 @@ int iEATStartGold
 bool bEATHosting
 int iEATHostToken
 int iEATSeq
-int iEATBeat
-float fEATLastBeatSent
 ; a partner playing
 int iEATPartnerHost
 float fEATPartnerBeat
@@ -689,8 +688,7 @@ Function EATHostStart(int aiGame, ObjectReference akOpponent)
 	EndIf
 	bEATHosting = true
 	EATHostClear()
-	EnderalAllTogether.ShareValue("tg:host", iEATHostToken)
-	fEATLastBeatSent = 0.0
+	EnderalAllTogether.ShareValue("tg:host", iEATHostToken) ; the plugin sends the beat while this is set
 	EATKeepUpdating()
 EndFunction
 
@@ -748,7 +746,9 @@ EndFunction
 
 ; True while a party member's game runs at a gambling table: the tables are theirs until it ends.
 Bool Function EATPartnerPlaying()
-	return iEATPartnerHost != 0 && Utility.GetCurrentRealTime() - fEATPartnerBeat < EAT_HOST_TIMEOUT
+	; Real time starts at 0 with every game launch: a beat from before (a save made while the partner played) is no beat.
+	float fNow = Utility.GetCurrentRealTime()
+	return iEATPartnerHost != 0 && fNow >= fEATPartnerBeat && fNow - fEATPartnerBeat < EAT_HOST_TIMEOUT
 EndFunction
 
 Function EATOnShared(String asKey, int aiValue)
@@ -789,7 +789,7 @@ Function EATOffer()
 		kAsk = Game.GetFormFromFile(0x80F, "EnderalAllTogether.esp") as Message ; _EAT_TavernWatchDiceMSG
 	EndIf
 	; Only when you're free: not fighting, talking, in a menu, a scene or your own game.
-	bool bFree = kAsk && (iGame == EAT_CARDS || iGame == EAT_DICE) && Game.IsMovementControlsEnabled() && !PlayerRef.IsInCombat() && !Utility.IsInMenuMode() && !UI.IsMenuOpen("Dialogue Menu") && !PlayerRef.IsOnMount()
+	bool bFree = kAsk && (iGame == EAT_CARDS || iGame == EAT_DICE) && Game.IsMovementControlsEnabled() && !PlayerRef.IsInCombat() && !Utility.IsInMenuMode() && !UI.IsMenuOpen("Dialogue Menu") && !UI.IsMenuOpen("STR Party Dialogue Menu") && !PlayerRef.IsOnMount()
 	If !bFree
 		If iGame == EAT_DICE
 			Debug.Notification("Your partner is playing Morala's Dice.")
@@ -823,6 +823,11 @@ Function EATStartWatching(int aiGame)
 	Game.ForceFirstPerson()
 	Game.SetInChargen(true, true, false) ; no saving in the gambling room
 	PlayerRef.MoveTo(kSeat)
+	If !bEATWatching ; the game ended while you were being seated (EATStopWatching ran too early to bring you back)
+		bEATWatching = true
+		EATStopWatching()
+		return
+	EndIf
 	; What's already on the table.
 	i = 0
 	While i < EAT_GROUPS
@@ -925,7 +930,7 @@ Function EATNotify(int aiCode)
 	int n1 = EnderalAllTogether.GetSharedValue("tg:n1", 0)
 	int n2 = EnderalAllTogether.GetSharedValue("tg:n2", 0)
 	String sOpp = "The opponent"
-	ObjectReference kOpp = Game.GetForm(EnderalAllTogether.GetSharedValue("tg:opp", 0)) as ObjectReference
+	ObjectReference kOpp = Game.GetFormEx(EnderalAllTogether.GetSharedValue("tg:opp", 0)) as ObjectReference
 	If kOpp
 		sOpp = kOpp.GetDisplayName()
 	EndIf
@@ -1016,13 +1021,7 @@ EndFunction
 
 Event OnUpdate()
 	bEATUpdating = false
-	float fNow = Utility.GetCurrentRealTime()
 	If bEATHosting
-		If fNow - fEATLastBeatSent >= 3.0
-			fEATLastBeatSent = fNow
-			iEATBeat += 1
-			EnderalAllTogether.ShareValue("tg:beat", iEATBeat)
-		EndIf
 		EATHideOthers(true)
 	EndIf
 	If bEATWatching

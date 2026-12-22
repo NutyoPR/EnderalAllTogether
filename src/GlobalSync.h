@@ -16,6 +16,13 @@ namespace EAT::GlobalSync
     void OnGameUnloaded();
     bool InGame();
 
+    // This game asked the leader for the party's state: its own changes wait until that state is in (the stream of "N"
+    // chunks goes quiet) or for a few seconds at most. A script changing a value as the save loads would otherwise send
+    // this save's old value to the leader before the leader's state replaced it here.
+    void AwaitState();
+    // True while that wait lasts (objectives wait with the globals).
+    bool AwaitingState();
+
     // Sends any value that changed on this machine since the last check.
     void Poll();
 

@@ -313,10 +313,15 @@ EndFunction
 Event OnUpdate()
 
 	iIndex = iIndex - 1
-	ObjectReference StoneToDestroy = _00E_MQ04_MagicStones.GetAt(iIndex) as ObjectReference
-	StoneToCheck = StoneToDestroy as _00E_MQ04_Firescript
-	
-	bool Saved = StonetoCheck.CheckSaved()
+	ObjectReference StoneToDestroy = None
+	bool Saved = True
+	; Enderal AllTogether: a party member's timer can tick once more than there are stones, when the designated player's
+	; last stone arrives after it (it only destroys stones on the designated player's game).
+	If iIndex >= 0
+		StoneToDestroy = _00E_MQ04_MagicStones.GetAt(iIndex) as ObjectReference
+		StoneToCheck = StoneToDestroy as _00E_MQ04_Firescript
+		Saved = StonetoCheck.CheckSaved()
+	EndIf
 
 	if Self.GetCurrentStageID() < 60
 		; Enderal AllTogether: in co-op only the designated player's timer destroys stones, and shares each one. With a

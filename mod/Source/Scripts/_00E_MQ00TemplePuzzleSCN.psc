@@ -49,7 +49,7 @@ Event OnCellDetach()
 	UnregisterForModEvent("EnderalAllTogether_Shared")
 EndEvent
 
-; Enderal AllTogether: a party member opened the temple while you're here. A function rather than an Event (Caprica
+; Enderal AllTogether: a party member opened the temple while you're here. A function rather than an Event (Papyrus
 ; only accepts custom Event names in native scripts); the mod event calls it by name either way.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
 	If asKey == "mq00_temple" && afValue >= 1.0 && !MoveStone

@@ -32,8 +32,10 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ### Your character stays yours
 - Skill books, talent tomes and memory point books only count for the player who read them.
-- Class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter and
-  Druid affinities only affect their user, not everyone else in the party.
+- Class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter,
+  Druid, Brute and Nightwolf affinities only affect their user, not everyone else in the party.
+- Werewolf powers (Howl, Transform Back, Beast Instinct, the portable laboratory) and claw hits only work for the
+  werewolf who used them. Your partner turning back no longer turns you back.
 - Wolf Blood only transforms whoever drank it. Phasmalist summons only listen to whoever summoned them.
 - Meditating no longer pulls the other player into the meditation realm with you.
 - Levels, skills, talent points and learning points are never shared. It's co-op, not one character for two people.
@@ -51,9 +53,16 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 - When a cutscene, vision or fade releases the player on one game, it releases everyone. No more black screen or frozen
   controls for whoever wasn't the leader.
 - NPCs placed by a scene are placed on one game only, so they don't freeze in place.
+- If your copy of a scene runs behind the leader's, it no longer grabs your controls after the leader's game already
+  let go, and late elevator or capsule rides don't throw you somewhere after the story moved you on.
+- **Conversations:** with Skyrim Together's party dialogue only the leader's game runs the conversation. What a line
+  does (characters appearing, visions starting, people walking off) now happens on everyone's game too.
+- Story scenes are heard by everyone. If your game skips an NPC's line in a scene, you get the leader's, with voice and
+  subtitles.
 - **Myrad flights** take the whole party. The flight plays on the leader's game, everyone else's game loads the
   destination at the same time. When the leader lands, the flight animation also ends on everyone else's copy of the
   leader (before, they kept flying off into the distance until they reconnected).
+- **The boat to the Isle of Kor** takes the whole party, not just whoever asked the captain.
 - **The Ark signposts** and story teleports take the whole party along, wherever the other players are. If the
   destination isn't loaded on their game (another cell or an interior), they're moved to its position directly.
 - A player who is in a menu, a conversation, furniture or bleedout follows as soon as they're free (up to 30 seconds).
@@ -62,12 +71,13 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ### Combat
 - Abilities no longer slow time, because slowing time on one game desyncs everyone. The target selection of Eldritch
-  Blood, Ghostwalk and Skyfall now happens in real time; everything else about them is unchanged.
+  Blood and Skyfall now happens in real time; everything else about them is unchanged.
 - Fast Reflexes and Steadfast (Keeper) used to slow time. They now give 2 seconds of half damage and no stagger, at the
   same moments as before (blocking a power attack, getting hit below 15% health).
 - Eye of the Storm still slows time, on every player's game at once, and speeds back up for everyone together.
-- Eldritch Blood works on every enemy, no matter which player's game runs that enemy. Eldritch Blood and Ghostwalk never
-  mark another player.
+- Eldritch Blood works on every enemy, no matter which player's game runs that enemy. Eldritch Blood never marks
+  another player.
+- A wild mage leaves one Oorbaya behind, not one per player.
 - Kill moves stay off while in a party. They break both actors on the other players' games, and loading a save used to
   turn them back on.
 
@@ -85,15 +95,21 @@ Requires `EnderalAllTogether.esp`.
 ### Quests
 | Quest | What changes in co-op |
 |---|---|
+| `MQ02` *The Void* | The walk to Ark ends when the leader gets there, with Jespar. Before, a partner running ahead froze the leader's controls on the road while Jespar teleported off to the gate without them. |
 | `MQ03` *The First Steps* | The bench scene releases every player. |
 | `MQ04` *Taming the Waves* | What one player saves is saved for everyone, so no game destroys something another player saved. The combat music ends for everyone. |
-| `MQ11c` *A Song in the Silence* | The quest item only goes to whoever picked it up and is gone for everyone after. |
+| `MQ05` *Part of Something Momentous, Part II* | Each player's gear goes into their own copy of the chest and comes back to them. Before, whoever entered the room first got their gear in everyone's chest. |
+| `MQ06` *Part of Something Momentous, Part III* | Your gear is in your own chest. The vision starts for everyone when it starts for the leader, and never starts again after the party already left it (no red screen that won't go away). |
+| `MQ10b` *Part of Something Momentous, Part IV* | Lexil's documents are in every player's own chest. |
+| `MQ11c` *A Song in the Silence* | The quest item only goes to whoever picked it up and is gone for everyone after. Ketaron's theft only takes the item from the player it happens to, not from everyone. |
 | `NQ03` *Bad Vibrations* | The reward pays every player once, then it's gone for everyone. |
 | `NQ15` *The Voice from the Water* | Visions release every player, NPCs in its scenes don't freeze. |
 | `NQ17` *A Touching Effigy* | Talking paintings and statues are heard by everyone, with voice and subtitles. |
-| `NQ22` *Like Newly Born* | Pages count once. A page another player picks up disappears for you instead of being copied. |
+| `NQ22` *Like Newly Born* | Pages count once. A page another player picks up disappears for you instead of being copied. One Ishyian spirit shows up, not one per player. |
 | `NQ24` *Home, Sweet Home* | Buy a house, furnish it, it's everyone's house. Furniture bought by anyone shows up for everyone. |
 | `NQ29` *Myths and Legends* | The final fight happens on every game at the same moment, animations included, also for players who arrive late. |
+| `CQJ02` (Jespar's letter) | One messenger kid comes to the party, not one per player. |
+| `FS_NQR01` (the Dust Pit) | The commentator announces each fight once. Hitting or killing a fighter is never a crime. Raga Shadowclaw turns into a werewolf on every game, and her fight and the beast's end for everyone at the same time. |
 | `FS_NQ02` *Our Mark on This World* | The story teleport takes the whole party. |
 | `FS_NQR03` *In Our Shadows* | The story teleport takes the whole party. |
 | `NQ_Bounty01`-`03` *Wanted in Riverville!*, *Ark!*, *Duneville!* | A bounty one player takes is in everyone's journal with the same objectives, and every board agrees on it. |
@@ -106,9 +122,14 @@ Requires `EnderalAllTogether.esp`.
 - **Bank:** your account is personal. Skyrim Together could replace the vault's gold with another player's copy and wipe
   a deposit; your balance is now kept in your own save.
 - **Icecaps:** each one eaten gives the whole party +1 carry weight, once.
+- **Things only you use:** the Forgotten Stories dismantling bench opens on your screen with your weapons, and pulling
+  the riddle chain only takes your controls, not your partner's.
 - **Tavern games** (Battle of Treomar, Morala's Dice): one player plays and the tables lock for everyone else. The
   others can watch from the same seat, and every bet, throw and result shows as a notification.
 - Sitting down for a smoke doesn't glitch out everyone else anymore. Go green.
+- **Brawls:** your partner's fists landing on your opponent no longer count as someone jumping in.
+- **Background chatter:** NPC small talk that gets stuck restarting (about 15 times a second, each one sent to the
+  party by Skyrim Together) now takes its usual break after ten tries. Untested.
 - Enderal's own main menu background instead of the Skyrim Together logo.
 
 ## Unstuck key
@@ -116,36 +137,15 @@ Press **End** (change it in `SKSE/Plugins/EnderalAllTogether.ini`) when somethin
 in gameplay, not in menus or chat. It:
 - releases you from a scene that didn't let go (controls, camera, fades)
 - fades the screen back in after a stuck fade, including getting up from bleedout early
+- clears screen effects a broken sequence left on, like a red tint or a vision that never ended (your Arcane
+  Fever screen stays)
 - stops music a broken sequence left playing (combat music that survives reloads)
 - clears leftover slowdowns, invisibility or ghost mode
 - puts other players stuck in an animation on your game back to normal
-- surrenders to guards in a bounty fight that won't end: pays the bounty if you can afford it and the guards stand down
+- surrenders to guards in a bounty fight that won't end: in co-op the bounty is cleared for free (these are mostly
+  the mod's fault), without Skyrim Together you pay it, and the guards stand down
 
 This is your best friend btw.
-
-## Papyrus Tweaks NG (recommended)
-The mod is fast without it, but Papyrus Tweaks NG makes Enderal's own scripts a lot faster too. We benchmarked it, and
-these settings were the best balance. Use the same ini on every player:
-
-```ini
-[VM Tweaks (Tweaks that directly alter the script engine)]
-iMaxOpsPerFrame = 1000
-iStackDumpTimeoutMS = 15000
-
-[Experimental]
-bSpeedUpNativeCalls = true
-sScriptClassExclusions = <defaults>
-sScriptMethodPrefixesToExclude = <defaults>, Spline, Find, Interrupt, Fast, Make, Replace
-bBypassCorruptSaveMessage = false
-bIgnoreMemoryLimit = false
-```
-- `bSpeedUpNativeCalls` applies to every script in the game, Enderal's included. It only speeds up calls that read the
-  game state; calls that change the world (moving, enabling, adding items) stay on the main thread through the
-  exclusion list, because Skyrim Together hooks exactly those.
-- The extra exclusions cover calls the defaults miss: `SplineTranslateTo`, `FindClosestActor` and similar (they walk
-  actor lists Skyrim Together changes), `InterruptCast`, `FastTravel`, `MakePlayerFriend` and SKSE's `ReplaceHeadPart`.
-- `iMaxOpsPerFrame = 1000` measured best. Higher values made the world-changing calls slower.
-- Skyrim 1.7 needs Papyrus Tweaks NG 4.2.1 or newer. Keep `bLoadDebugInformation=1` in the game's ini.
 
 ## How the sync works
 - Every change is sent to the party the moment it happens: a choice, a counter going up, an objective, a shared value.
@@ -183,6 +183,11 @@ Press End.
 Report it on GitHub with your logs: `SKSE/EnderalAllTogether.log` and `Logs/Script/Papyrus.0.log` from
 `Documents/My Games/Skyrim Special Edition`, from every player if possible. Most of these fixes exist because someone
 sent a log.
+
+**Open Papyrus Profiler says "CodeTasklet::Process is not in OpenPapyrus.pdb" on Linux.**
+Proton's symbol reader gives up on part of Open Papyrus's PDB (Windows' reader doesn't). Run
+`python3 tools/fix_openpapyrus_pdb.py <path to OpenPapyrus.pdb>` with the game closed, again after every Open Papyrus
+update. It keeps the original as `OpenPapyrus.pdb.orig`.
 
 ## Building
 Pushes build on GitHub Actions, and the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes

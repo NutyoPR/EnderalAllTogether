@@ -207,6 +207,10 @@ Function ApplySharedFurniture()
 	If iLevel < 0 || iLevel == CurrentFurnitureLevel()
 		return
 	EndIf
+	; A partner bought other furniture: what this player paid for is gone, so it can't be returned for a refund.
+	If iLevel != iEATPaidLevel
+		iEATPaidLevel = 0
+	EndIf
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level01Linker, iLevel >= 1)
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level02Linker, iLevel >= 2)
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level03Linker, iLevel >= 3)
@@ -233,7 +237,7 @@ Event OnCellDetach()
 EndEvent
 
 ; Mod event callback (registered in OnCellAttach). A function rather than an Event: it is called by name either way,
-; and Caprica only accepts custom Event names in native scripts.
+; and Papyrus only accepts custom Event names in native scripts.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
 	If asKey == FurnitureKey()
 		ApplySharedFurniture()

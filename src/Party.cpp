@@ -2,25 +2,29 @@
 
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <cmath>
 #include <chrono>
 #include <format>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <set>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
+#include "Parse.h"
 
 namespace EAT::Party
 {
     namespace
     {
         std::atomic<std::int64_t> g_quietUntil{ 0 };   // a release we ran ourselves is not shared back before this
+        std::mutex                g_stepLock;          // script threads claim scene steps
+        std::set<std::string>     g_claimedSteps;      // ClaimSceneStep, since this game loaded
         std::int64_t              g_surrenderUntil = 0;  // a second press can't pay before the first payment applied
         std::vector<std::int64_t> g_mountResets;         // main thread: when to reset the other players' animations
 
@@ -31,9 +35,9 @@ namespace EAT::Party
         // player: with two casters, the first one ending must not speed this game up while the other's still runs.
         std::map<std::uint32_t, std::int64_t> g_slowTimeBy;  // main thread: player -> when their slowdown ends at the latest
         std::atomic<bool>                     g_slowedByParty{ false };  // !g_slowTimeBy.empty(), readable from script threads
+        std::atomic<bool>                     g_slowingParty{ false };   // this player's own Eye of the Storm runs
         constexpr std::int64_t kSlowTimeGraceMs = 3000;
         constexpr std::int64_t kMaxSlowTimeMs = 60000;
-
 
         // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
         // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
@@ -163,6 +167,23 @@ namespace EAT::Party
                 world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
         }
 
+        // A step of a cutscene on the leader's game that the others' copies of the scene can't reach in time (MQ06's
+        // vision waits there for an NPC only the leader's game moves): they run it from EnderalAllTogether.OnPartySceneStep.
+        void ShareSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
+        {
+            if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot() || a_step.empty())
+                return;
+            SKSE::log::info("scene step {}: the party runs it too", a_step.c_str());
+            Net::Queue(std::format("P|{}", a_step.c_str()));
+        }
+
+        // True the first time a scene step is claimed on this game since it loaded: the step from the leader and this
+        // game's own copy of the scene don't both run it.
+        bool ClaimSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
+        {
+            std::scoped_lock l(g_stepLock);
+            return g_claimedSteps.emplace(a_step.c_str()).second;
+        }
 
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
         void ShareMountReset(RE::StaticFunctionTag*)
@@ -173,6 +194,7 @@ namespace EAT::Party
         // Eye of the Storm on this game: every other game slows down (or speeds up again) with it.
         void ShareSlowTime(RE::StaticFunctionTag*, bool a_start, float a_seconds)
         {
+            g_slowingParty = a_start;
             if (a_start)
                 Net::Queue(std::format("E|1|{}", static_cast<std::int64_t>((std::clamp)(a_seconds, 0.0f, 60.0f) * 1000.0f)));
             else
@@ -185,6 +207,11 @@ namespace EAT::Party
             return g_slowedByParty;
         }
 
+        // True while this player's own Eye of the Storm runs (cast again during a partner's, it mustn't start twice).
+        bool IsSlowingParty(RE::StaticFunctionTag*)
+        {
+            return g_slowingParty;
+        }
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
         {
@@ -238,7 +265,6 @@ namespace EAT::Party
             Papyrus::Call("SlowTimeWithParty", RE::MakeFunctionArguments(static_cast<bool>(a_start)));
         }
 
-        // A companion's reaction in this player's conversation: the others show the same message.
         // Music a broken sequence left behind (scripts add music types and only their own ending removes them, and the
         // game keeps them in the save): remove everything queued; the game then picks the music for where you are.
         // The queue holds the engine's music interface: only entries the game's own type information confirms as music
@@ -259,10 +285,39 @@ namespace EAT::Party
             SKSE::log::info("unstuck: removed {} of {} queued music entries", queued.size(), manager->musicQueue.size());
         }
 
+        // Screen effects a broken sequence left behind: scripts apply image space modifiers and only their own ending removes
+        // them (MQ05's red knockout tint TG05SequenceImod, MQ06's looping High One vision, a fade to white or black held
+        // forever). Stops every one, except those a magic effect on the player shows, which come back with the effect anyway
+        // or end with it. Papyrus puts back the ones EnderalAllTogether drives from scripts (the Overwhelming Arcane Fever
+        // screen). Main thread.
+        void ClearScreenEffects()
+        {
+            const auto data = RE::TESDataHandler::GetSingleton();
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            if (!data || !player)
+                return;
+            std::set<RE::TESImageSpaceModifier*> keep;
+            if (const auto target = player->AsMagicTarget())
+                if (const auto effects = target->GetActiveEffectList())
+                    for (const auto effect : *effects)
+                        if (effect && !effect->flags.any(RE::ActiveEffect::Flag::kInactive, RE::ActiveEffect::Flag::kDispelled))
+                            if (const auto base = effect->GetBaseObject(); base && base->data.imageSpaceMod)
+                                keep.insert(base->data.imageSpaceMod);
+            std::size_t stopped = 0;
+            for (const auto imod : data->GetFormArray<RE::TESImageSpaceModifier>()) {
+                if (!imod || keep.contains(imod))
+                    continue;
+                RE::ImageSpaceModifierInstanceForm::Stop(imod);
+                ++stopped;
+            }
+            RE::ImageSpaceModifierInstanceForm::StopCrossFade(0.0f);
+            SKSE::log::info("unstuck: stopped {} screen effects ({} kept: a magic effect on the player shows them)", stopped, keep.size());
+        }
+
         // Guards that won't stop fighting over a bounty, and won't talk so it could be paid (in co-op the guard's AI may run
         // in another player's game, which never offers you the arrest dialogue): surrender to them. Only bounties with the
         // crime faction of someone actually fighting you here, so a bandit fight never touches an old bounty elsewhere;
-        // Papyrus pays it (if you can) and only then calls the guards off.
+        // Papyrus clears it (free: in co-op such bounties are mostly the mod's fault) and calls the guards off.
         void Surrender()
         {
             const auto player = RE::PlayerCharacter::GetSingleton();
@@ -299,7 +354,8 @@ namespace EAT::Party
             // them. A loading screen or the main menu: wait for the game to be in the world again.
             static constexpr std::string_view kBusyMenus[] = { "Loading Menu", "Main Menu", "Dialogue Menu", "TweenMenu", "MagicMenu",
                 "StatsMenu", "InventoryMenu", "MessageBoxMenu", "ContainerMenu", "FavoritesMenu", "Tutorial Menu", "Console", "BarterMenu",
-                "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu" };
+                "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu",
+                "STR Party Dialogue Menu" };
             const auto state = player->AsActorState();
             const bool busy = ui->GameIsPaused() ||
                               std::ranges::any_of(kBusyMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); }) ||
@@ -353,84 +409,31 @@ namespace EAT::Party
             static REL::Relocation<MoveTo_t> moveTo{ RELOCATION_ID(56227, 56626) };
             moveTo(player, player->CreateRefHandle(), cell, world, arrival.position, RE::NiPoint3(0.0f, 0.0f, arrival.angleZ));
         }
-    }
 
-    bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
-    {
-        // Thread-safe natives are callable from tasklets: scripts don't wait a frame for each call.
-        // Queue() is locked, the flags read here are atomics or immutable form data.
-        constexpr bool kFast = true;
-        const auto     kScript = Papyrus::kScript;
-        a_vm->RegisterFunction("InCoop", kScript, InCoop, kFast);
-        a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease, kFast);
-        a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel, kFast);
-        a_vm->RegisterFunction("ShareMountReset", kScript, ShareMountReset, kFast);
-        a_vm->RegisterFunction("ShareSlowTime", kScript, ShareSlowTime, kFast);
-        a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
-        a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
-        a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
-        a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
-        return true;
-    }
-
-    void Unstuck()
-    {
-        RunRelease("Unstuck");
-        ClearMusic();
-        Surrender();
-        ResetOtherPlayers();  // a partner stuck in an animation on this game (Myrad flight)
-    }
-
-    void OnPeerLeft(std::uint32_t a_player)
-    {
-        if (g_slowTimeBy.erase(a_player) && g_slowTimeBy.empty()) {
-            g_slowedByParty = false;
-            SKSE::log::info("{} left with their Eye of the Storm running: ending it here", a_player);
-            SlowTimeHere(false);
-        }
-    }
-
-    void OnGameUnloaded()
-    {
-        g_slowTimeBy.clear();
-        g_slowedByParty = false;
-        g_mountResets.clear();
-        g_frenzies.clear();
-        g_playerWasDown = false;
-        g_loggedKillMove = false;
-        g_arrival.reset();
-    }
-
-    void Apply(std::uint32_t a_sender, const std::string& a_message)
-    {
-        if (a_message.starts_with("B|")) {
-            // B|victim|target|mult|seconds
-            std::vector<std::string_view> parts;
-            for (std::string_view rest = std::string_view(a_message).substr(2);;) {
-                const auto bar = rest.find('|');
-                parts.push_back(rest.substr(0, bar));
-                if (bar == std::string_view::npos)
-                    break;
-                rest = rest.substr(bar + 1);
-            }
+        // ---- messages from the party (Apply) ----
+        // B|victim|target|mult|seconds: a partner's Eldritch Blood.
+        void ReceiveFrenzy(const std::string& a_message)
+        {
+            const auto parts = Split(std::string_view(a_message).substr(2), '|');
             RE::FormID   victimId = 0, targetId = 0;
             float        mult = 0.0f;
             std::int32_t seconds = 0;
-            const auto   parse = [](std::string_view a_s, auto& a_out, auto... a_base) {
-                return std::from_chars(a_s.data(), a_s.data() + a_s.size(), a_out, a_base...).ec == std::errc{};
-            };
-            if (parts.size() != 4 || !parse(parts[0], victimId, 16) || !parse(parts[1], targetId, 16) || !parse(parts[2], mult) ||
-                !parse(parts[3], seconds))
+            if (parts.size() != 4 || !ParseNumber(parts[0], victimId, 16) || !ParseNumber(parts[1], targetId, 16) ||
+                !ParseNumber(parts[2], mult) || mult < 0.0f || !ParseNumber(parts[3], seconds))
                 return;
             if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
                 return;
             std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
             g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
             ApplyFrenzies();  // right away when everything is here
-        } else if (a_message.starts_with("E|1|")) {
+        }
+
+        // E|1|ms: a partner's Eye of the Storm started.
+        void ReceiveSlowTimeStart(std::uint32_t a_sender, const std::string& a_message)
+        {
             std::int64_t ms = 0;
             const auto   text = std::string_view(a_message).substr(4);
-            if (std::from_chars(text.data(), text.data() + text.size(), ms).ec != std::errc{})
+            if (!ParseNumber(text, ms))
                 return;
             // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
             // several times ms. The caster leaving the party ends it too (OnPeerLeft).
@@ -438,37 +441,25 @@ namespace EAT::Party
             g_slowedByParty = true;
             SKSE::log::info("{}'s Eye of the Storm: slowing time here for {} ms", a_sender, ms);
             SlowTimeHere(true);
-        } else if (a_message == "E|0") {
+        }
+
+        // E|0: a partner's Eye of the Storm ended.
+        void ReceiveSlowTimeEnd(std::uint32_t a_sender)
+        {
             if (g_slowTimeBy.erase(a_sender)) {
                 g_slowedByParty = !g_slowTimeBy.empty();
                 SKSE::log::info("{}'s Eye of the Storm ended{}", a_sender, g_slowTimeBy.empty() ? "" : " (another one still runs)");
                 if (g_slowTimeBy.empty())
                     SlowTimeHere(false);
             }
-        } else if (a_message == "W|mount") {
-            SKSE::log::info("partner's Myrad flight ended: resetting their animation here");
-            ScheduleMountResets();
-        } else if (a_message == "X|release") {
-            SKSE::log::info("partner released from a scene: releasing here too");
-            RunRelease("Release");
-        } else if (a_message.starts_with("T|")) {
-            // T|marker, or T|marker|cell|worldspace|x|y|z|angle z (ShareTravel)
-            std::vector<std::string_view> parts;
-            for (std::string_view rest = std::string_view(a_message).substr(2);;) {
-                const auto bar = rest.find('|');
-                parts.push_back(rest.substr(0, bar));
-                if (bar == std::string_view::npos)
-                    break;
-                rest.remove_prefix(bar + 1);
-            }
-            const auto hex = [](std::string_view a_text, RE::FormID& a_out) {
-                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out, 16);
-                return error == std::errc{} && end == a_text.data() + a_text.size();
-            };
-            const auto number = [](std::string_view a_text, float& a_out) {
-                const auto [end, error] = std::from_chars(a_text.data(), a_text.data() + a_text.size(), a_out);
-                return error == std::errc{} && end == a_text.data() + a_text.size();
-            };
+        }
+
+        // T|marker, or T|marker|cell|worldspace|x|y|z|angle z: a partner travelled (ShareTravel).
+        void ReceiveTravel(const std::string& a_message)
+        {
+            const auto parts = Split(std::string_view(a_message).substr(2), '|');
+            const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
+            const auto number = [](std::string_view a_text, float& a_out) { return ParseNumber(a_text, a_out); };
             Arrival arrival;
             if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
                 return;
@@ -486,6 +477,85 @@ namespace EAT::Party
                 SKSE::log::info("partner travelled again before this player could follow: going to the newer place");
             g_arrival = arrival;
             TryArrive();  // usually right away, in this frame
+        }
+    }
+
+    bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
+    {
+        // Thread-safe natives are callable from tasklets: scripts don't wait a frame for each call.
+        // Queue() is locked, the flags read here are atomics or immutable form data.
+        constexpr bool kFast = true;
+        const auto     kScript = Papyrus::kScript;
+        a_vm->RegisterFunction("InCoop", kScript, InCoop, kFast);
+        a_vm->RegisterFunction("ShareRelease", kScript, ShareRelease, kFast);
+        a_vm->RegisterFunction("ShareTravel", kScript, ShareTravel, kFast);
+        a_vm->RegisterFunction("ShareMountReset", kScript, ShareMountReset, kFast);
+        a_vm->RegisterFunction("ShareSlowTime", kScript, ShareSlowTime, kFast);
+        a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
+        a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
+        a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
+        a_vm->RegisterFunction("IsSlowingParty", kScript, IsSlowingParty, kFast);
+        a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
+        a_vm->RegisterFunction("ShareSceneStep", kScript, ShareSceneStep, kFast);
+        a_vm->RegisterFunction("ClaimSceneStep", kScript, ClaimSceneStep, kFast);
+        return true;
+    }
+
+    void Unstuck()
+    {
+        ClearScreenEffects();  // before the script: it puts back the screens EnderalAllTogether drives itself
+        RunRelease("Unstuck");
+        ClearMusic();
+        Surrender();
+        ResetOtherPlayers();  // a partner stuck in an animation on this game (Myrad flight)
+    }
+
+    void OnPeerLeft(std::uint32_t a_player)
+    {
+        if (g_slowTimeBy.erase(a_player) && g_slowTimeBy.empty()) {
+            g_slowedByParty = false;
+            SKSE::log::info("{} left with their Eye of the Storm running: ending it here", a_player);
+            SlowTimeHere(false);
+        }
+    }
+
+    void OnGameUnloaded()
+    {
+        {
+            std::scoped_lock l(g_stepLock);
+            g_claimedSteps.clear();
+        }
+        g_slowTimeBy.clear();
+        g_slowedByParty = false;
+        g_slowingParty = false;
+        g_mountResets.clear();
+        g_frenzies.clear();
+        g_playerWasDown = false;
+        g_loggedKillMove = false;
+        g_arrival.reset();
+        g_quietUntil = 0;
+        g_surrenderUntil = 0;
+    }
+
+    void Apply(std::uint32_t a_sender, const std::string& a_message)
+    {
+        if (a_message.starts_with("B|")) {
+            ReceiveFrenzy(a_message);
+        } else if (a_message.starts_with("E|1|")) {
+            ReceiveSlowTimeStart(a_sender, a_message);
+        } else if (a_message == "E|0") {
+            ReceiveSlowTimeEnd(a_sender);
+        } else if (a_message == "W|mount") {
+            SKSE::log::info("partner's Myrad flight ended: resetting their animation here");
+            ScheduleMountResets();
+        } else if (a_message == "X|release") {
+            SKSE::log::info("partner released from a scene: releasing here too");
+            RunRelease("Release");
+        } else if (a_message.starts_with("T|")) {
+            ReceiveTravel(a_message);
+        } else if (a_message.starts_with("P|") && a_message.size() > 2) {  // not "S|": that's GlobalSync's set value
+            SKSE::log::info("partner's scene step {}: running it here", a_message.substr(2));
+            Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(a_message.substr(2))));
         }
     }
 

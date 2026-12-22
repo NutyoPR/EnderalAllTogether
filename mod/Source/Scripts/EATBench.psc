@@ -74,11 +74,10 @@ EndFunction
 Function ScriptTests(Int aiReps) global
 	Actor kPlayer = Game.GetPlayer()
 	Log("==== Run " + aiReps + " | SKSE " + SKSE.GetVersion() + "." + SKSE.GetVersionMinor() + "." + SKSE.GetVersionBeta() + \
-		" | PapyrusTweaks plugin version " + SKSE.GetPluginVersion("PapyrusTweaks") + \
 		" | EAT loaded " + EnderalAllTogether.IsLoaded() + " | in co-op " + EnderalAllTogether.InCoop() + \
 		" | designated " + EnderalAllTogether.IsDesignatedPlayer())
 
-	; A: pure Papyrus, no natives. Shows iMaxOpsPerFrame.
+	; A: pure Papyrus, no natives.
 	Float t = Now()
 	Int i = 0
 	Int x = 0
@@ -88,7 +87,7 @@ Function ScriptTests(Int aiReps) global
 	EndWhile
 	Report("A pure script ops (x10)", t, aiReps * 10)
 
-	; B: vanilla read-only natives. Faster with bSpeedUpNativeCalls.
+	; B: vanilla read-only natives.
 	t = Now()
 	i = 0
 	Float fHealth = 0.0

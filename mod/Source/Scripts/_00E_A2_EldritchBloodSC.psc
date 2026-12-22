@@ -83,7 +83,9 @@ Event OnEffectFinish(Actor akTarget, Actor akCaster)
 	Victim.SetActorValue("destructionpowermod", fInitialDestructionPowerMod)
 
 	_00E_A2_EldritchBloodMarkedFXS.Stop(Victim)
-	If bEATOwnCast ; Enderal AllTogether, see OnEffectStart
+	; Enderal AllTogether, see OnEffectStart. Only while the alias still holds this victim: a new Eldritch Blood cast
+	; meanwhile holds its own victim there.
+	If bEATOwnCast && A2_EldritchBlood_Victim.GetActorReference() == Victim
 		A2_EldritchBlood_Victim.Clear()
 		A2_EldritchBlood_VictimTarget.Clear()
 	EndIf

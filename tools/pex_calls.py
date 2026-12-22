@@ -16,19 +16,8 @@ import pex_stubs  # noqa: E402
 
 def calls(data, target):
     r = pex_stubs.Reader(data)
-    r.take("I"); r.take("BBHQ")
-    for _ in range(3):
-        r.wstring()
-    strings = [r.wstring() for _ in range(r.take("H"))]
+    strings, _ = pex_stubs.read_header(r)
     s = lambda: strings[r.take("H")]
-    if r.take("B"):
-        r.take("Q")
-        for _ in range(r.take("H")):
-            r.take("HHHB")
-            n = r.take("H")
-            r.p += 2 * n
-    for _ in range(r.take("H")):
-        r.take("HB")
 
     def var():
         t = r.take("B")

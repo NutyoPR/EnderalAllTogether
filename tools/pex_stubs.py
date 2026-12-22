@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes declaration-only .psc stubs from compiled Skyrim .pex scripts, for compiling against scripts whose sources
-aren't available (Caprica 0.3 doesn't import .pex). Extract the .pex files first with tools/bsa_extract.py.
+aren't available (tools/build_scripts.sh imports these, not the .pex: see there why). Extract the .pex files first with
+tools/bsa_extract.py.
 
     python3 -I tools/pex_stubs.py <dir with .pex> <out dir>
 
@@ -48,7 +49,7 @@ DEFAULTS = {
     "_fs_phasmalist_controlquest.teleportapparitiontoplayer": {"bSilent": "False"},
     "_00e_func_computeneededexp.run": {"fExpAcc": "1.0", "fExpAcc_Level20": "1.2", "fExpAcc_Level30": "1.5", "fExpAcc_Level40": "2.0"},
 }
-# More defaults, found by tools/pex_autodefaults.py from Enderal's call sites.
+# More defaults, recovered from Enderal's call sites (tools/pex_calls.py).
 _extra = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pex_defaults.json")
 if os.path.exists(_extra):
     import json
@@ -75,17 +76,15 @@ class Reader:
         return s
 
 
-def parse(data):
-    r = Reader(data)
+def read_header(r):
+    """Reads a .pex header up to the objects: returns the string table and the user flags (bit index -> name)."""
     if r.take("I") != 0xFA57C0DE:
         raise ValueError("not a pex")
     r.take("BBHQ")
     for _ in range(3):
         r.wstring()
     strings = [r.wstring() for _ in range(r.take("H"))]
-    s = lambda: strings[r.take("H")]
-
-    if r.take("B"):
+    if r.take("B"):  # debug info
         r.take("Q")
         for _ in range(r.take("H")):
             r.take("HHHB")
@@ -93,8 +92,15 @@ def parse(data):
             r.p += 2 * lines
     user_flags = {}
     for _ in range(r.take("H")):
-        name = s()
+        name = strings[r.take("H")]
         user_flags[r.take("B")] = name
+    return strings, user_flags
+
+
+def parse(data):
+    r = Reader(data)
+    strings, user_flags = read_header(r)
+    s = lambda: strings[r.take("H")]
 
     def vardata():
         t = r.take("B")

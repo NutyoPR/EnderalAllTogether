@@ -1,4 +1,4 @@
-Scriptname EnderalAllTogether Native Hidden
+Scriptname EnderalAllTogether Hidden
 {Enderal AllTogether: shares small bits of world state with your Skyrim Together party (see EnderalAllTogether.dll).
 Without the plugin the native functions are unbound: IsLoaded() then returns False and scripts leave things alone.}
 
@@ -23,9 +23,8 @@ Int Function ClaimCountDelta(String asCount, String asApplied) global native
 ; True when running under Skyrim Together (the plugin found its API), so other players may be around.
 Bool Function InCoop() global native
 
-; True on exactly one machine in the party: the Skyrim Together party leader's (on builds that report the leader,
-; otherwise the lowest player ID), and always when playing alone or without the plugin installed. Scenes use it so only
-; one game moves NPCs around.
+; True on exactly one machine in the party: the Skyrim Together party leader's, and always when playing alone or without
+; the plugin installed. Scenes use it so only one game moves NPCs around.
 Bool Function IsDesignatedPlayer() global native
 
 ; A scene let go of the player here (fade gone, controls back, vision over): the party's games do the same.
@@ -46,6 +45,9 @@ Function ShareSlowTime(Bool abStart, Float afSeconds) global native
 ; True while a party member's Eye of the Storm slows this game (your own talent's end leaves the slowdown on then).
 Bool Function IsSlowedByParty() global native
 
+; True while your own Eye of the Storm runs.
+Bool Function IsSlowingParty() global native
+
 ; True for another player's character as this game shows it (talents never mark or target your partner).
 Bool Function IsOtherPlayer(Actor akActor) global native
 
@@ -58,18 +60,47 @@ Function ShareFrenzy(Actor akVictim, Actor akTarget, Float afDamageMult, Int aiS
 Actor[] Function ApplyVisionStart(FormList akRefs, FormList akFreeze) global native
 Actor[] Function ApplyVisionEnd(FormList akRefs, FormList akFreeze) global native
 
+; A step of a cutscene that only the leader's game reaches in time (the others' copies of the scene wait for an NPC the
+; leader's game moves): the leader's game shares it and the others run it from OnPartySceneStep. Does nothing elsewhere.
+Function ShareSceneStep(String asStep) global native
 
-; Makes the rest of the current event (and everything it calls) run its natives the normal way, one frame each, even
-; with Papyrus Tweaks' bSpeedUpNativeCalls on: for handlers whose order matters. Without Papyrus Tweaks it does
-; nothing (the plugin-version check avoids a missing-script error per call). Use sparingly.
-Function SlowPath() global
-	If SKSE.GetPluginVersion("PapyrusTweaks") > 0
-		PapyrusTweaks.DisableFastMode()
+; True the first time asStep is claimed on this game since it loaded, so the leader's step and this game's own copy of
+; the scene don't both run it.
+Bool Function ClaimSceneStep(String asStep) global native
+
+; MQ06's High One vision (scene MQ06_SC1_PlayerEncountersHighOne, phase 10's end). That phase waits for Tealor to talk
+; to the player; on a member's game the leader's game moves him, so it only ended after the leader's conversation, when
+; the vision was already over (the 2026-12-19 test: no vision for the member at all). Stage 15 ends the vision; a vision
+; started after it would stay on for good.
+Function MQ06StartVision(_00E_MQ06_Functions akMQ06) global
+	If !akMQ06 || akMQ06.GetStageDone(15)
+		Return
+	EndIf
+	; A member elsewhere when the leader's vision starts keeps their own screen.
+	Actor kJespar = akMQ06._00E_MC_JesparREF
+	If kJespar && Game.GetPlayer().GetParentCell() != kJespar.GetParentCell()
+		Return
+	EndIf
+	If !ClaimSceneStep("MQ06Vision")
+		Return
+	EndIf
+	akMQ06.TurnActorsTranslucent()
+	; Stage 15 came during the vision's 2 s intro and EndVision already moved on (it sets stage 20 after removing the
+	; vision): what was just started has nothing left to end it.
+	If akMQ06.GetStageDone(20)
+		akMQ06._00E_MQ06_HighOneVisionLoop.Remove()
 	EndIf
 EndFunction
 
 
 ; ---- run by the plugin ----
+
+; A cutscene step the leader's game shared (ShareSceneStep).
+Function OnPartySceneStep(String asStep) global
+	If asStep == "MQ06Vision"
+		MQ06StartVision(Game.GetFormFromFile(0x0002EBA4, "Skyrim.esm") as _00E_MQ06_Functions)
+	EndIf
+EndFunction
 
 ; Undoes what scenes do to the player: vision effects, a black-hold fade, disabled controls. Runs on the partner's game
 ; when a scene releases the player elsewhere. While this player is meditating (the class menu) or riding (a horse, or
@@ -104,7 +135,9 @@ Function ReleaseHere(Bool abControls) global
 			kVision.UpdateSpeed(kPlayer) ; apply it now, not at the next sprint or weapon draw
 		EndIf
 	EndIf
-	SlowTimeWithParty(False) ; a partner's Eye of the Storm whose end never arrived
+	If !IsSlowedByParty() ; a partner's Eye of the Storm whose end never arrived, not one that still runs
+		SlowTimeWithParty(False)
+	EndIf
 	kPlayer.SetAlpha(1.0)
 	kPlayer.SetGhost(False)
 	If !abControls
@@ -170,7 +203,7 @@ EndFunction
 ; A shared value arrived from the party. Scripts that can't listen for mod events, such as
 ; quest scripts, get their updates here.
 Function OnShared(String asKey, Int aiValue) global
-	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (debug builds): the partner asks this game to answer its tests
+	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (testing, see tools/BENCH.md): the partner asks this game to answer its tests
 		If asKey == "bench:listen" && aiValue > 0
 			EATBench.Answer(aiValue)
 		EndIf
@@ -182,26 +215,26 @@ Function OnShared(String asKey, Int aiValue) global
 			kWatch.EATOnShared(asKey, aiValue)
 		EndIf
 	ElseIf StringUtil.Find(asKey, "bounty:") == 0
-		ApplyBounty(Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as Quest, aiValue)
+		ApplyBounty(Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as Quest, aiValue)
 	ElseIf StringUtil.Find(asKey, "nq22page:") == 0 && aiValue == 1
-		_00E_NQ22_PageSC kPage = Game.GetForm(StringUtil.Substring(asKey, 9) as Int) as _00E_NQ22_PageSC
+		_00E_NQ22_PageSC kPage = Game.GetFormEx(StringUtil.Substring(asKey, 9) as Int) as _00E_NQ22_PageSC
 		If kPage
 			kPage.TakenByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "mq04stone:") == 0 && aiValue == 1
-		_00E_MQ04_Firescript kStone = Game.GetForm(StringUtil.Substring(asKey, 10) as Int) as _00E_MQ04_Firescript
+		_00E_MQ04_Firescript kStone = Game.GetFormEx(StringUtil.Substring(asKey, 10) as Int) as _00E_MQ04_Firescript
 		If kStone
 			kStone.SavedByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "mq04destroyed:") == 0 && aiValue == 1
-		_00E_MQ04_Firescript kStone = Game.GetForm(StringUtil.Substring(asKey, 14) as Int) as _00E_MQ04_Firescript
+		_00E_MQ04_Firescript kStone = Game.GetFormEx(StringUtil.Substring(asKey, 14) as Int) as _00E_MQ04_Firescript
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
 	ElseIf asKey == "count:icecaps" ; a party member ate an icecap
 		ApplyIcecaps()
 	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
-		_00E_NQ03_SkullSphereSC kSphere = Game.GetForm(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		_00E_NQ03_SkullSphereSC kSphere = Game.GetFormEx(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
 		If kSphere
 			kSphere.TakenByParty()
 		Else ; not in memory here: the reward anyway, its OnLoad removes the sphere later
@@ -211,18 +244,42 @@ Function OnShared(String asKey, Int aiValue) global
 		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
 		ApplySharedDeath(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
-	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value = its EP)
-		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetForm(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
+	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value: count * 100000 + its EP)
+		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
 			kSymbol.TakenByParty()
 		EndIf
-		_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue)
-	ElseIf StringUtil.Find(asKey, "mystsym:") == 0 && aiValue >= 0 ; a party member took a mystical symbol (value = its EP)
-		_00E_FS_MysticalSymbolSC kMystical = Game.GetForm(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
+		_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue % 100000, aiValue / 100000)
+	ElseIf StringUtil.Find(asKey, "mystsym:") == 0 && aiValue >= 0 ; a party member took a mystical symbol (value: count * 100000 + its EP)
+		_00E_FS_MysticalSymbolSC kMystical = Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
 		If kMystical
 			kMystical.TakenByParty()
 		EndIf
-		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue)
+		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue % 100000, aiValue / 100000)
+	EndIf
+EndFunction
+
+; The leader's state, arriving when this game joins the party or loads a save in it (the plugin calls this instead of
+; OnShared for it): the same, except that what the party collected before only disappears here. No catch-up rewards:
+; in co-op everyone plays it together.
+Function OnSharedJoin(String asKey, Int aiValue) global
+	If StringUtil.Find(asKey, "skullsphere:") == 0
+		_00E_NQ03_SkullSphereSC kSphere = Game.GetFormEx(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		If kSphere && aiValue == 1
+			kSphere.EATTakenByParty(True) ; otherwise its OnLoad removes it later
+		EndIf
+	ElseIf StringUtil.Find(asKey, "magsym:") == 0
+		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
+		If kSymbol && aiValue >= 0
+			kSymbol.TakenByParty()
+		EndIf
+	ElseIf StringUtil.Find(asKey, "mystsym:") == 0
+		_00E_FS_MysticalSymbolSC kMystical = Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
+		If kMystical && aiValue >= 0
+			kMystical.TakenByParty()
+		EndIf
+	Else
+		OnShared(asKey, aiValue)
 	EndIf
 EndFunction
 
@@ -329,12 +386,12 @@ Function ApplyObjective(Quest akQuest, Int aiIndex, Int aiState) global
 	EndIf
 EndFunction
 
-; The unstuck key, while guards fight you over a bounty they won't let you pay: pay it as surrendering would. Paid
-; directly (gold removed, bounty cleared) rather than through PlayerPayCrimeGold, which can move you to the faction's
-; jail; stolen items stay with you. Only if you can afford it, and only then do the guards stand down.
+; The unstuck key, while guards fight you over a bounty they won't let you pay: in co-op the bounty is cleared, free;
+; most such bounties are the mod's fault, not yours (a Dust Pit fighter that only fought you on your partner's game
+; counted as murder here, 2026-12-21), so you don't pay for them. Cleared directly rather than through PlayerPayCrimeGold,
+; which can move you to the faction's jail; stolen items stay with you.
 Function PayBounty(Int aiFactionID) global
-	Faction kFaction = Game.GetForm(aiFactionID) as Faction
-	Actor kPlayer = Game.GetPlayer()
+	Faction kFaction = Game.GetFormEx(aiFactionID) as Faction
 	If !kFaction
 		Return
 	EndIf
@@ -342,21 +399,24 @@ Function PayBounty(Int aiFactionID) global
 	If iBounty <= 0
 		Return
 	EndIf
-	If kPlayer.GetGoldAmount() >= iBounty
-		kPlayer.RemoveItem(Game.GetForm(0x0000000F), iBounty, True) ; silent: our own message says it
-		kFaction.SetCrimeGold(0)
-		kFaction.SetCrimeGoldViolent(0)
-		kPlayer.StopCombatAlarm()
-		Debug.Notification("Enderal AllTogether: bounty of " + iBounty + " paid")
-	Else
-		Debug.Notification("Enderal AllTogether: not enough gold for a bounty of " + iBounty)
+	If !InCoop() ; without Skyrim Together the bounty is your own: paid, as surrendering would, if you can afford it
+		Actor kPlayer = Game.GetPlayer()
+		If kPlayer.GetGoldAmount() < iBounty
+			Debug.Notification("Enderal AllTogether: not enough gold for a bounty of " + iBounty)
+			Return
+		EndIf
+		kPlayer.RemoveItem(Game.GetFormEx(0x0000000F), iBounty, True) ; silent: our own message says it
 	EndIf
+	kFaction.SetCrimeGold(0)
+	kFaction.SetCrimeGoldViolent(0)
+	Game.GetPlayer().StopCombatAlarm()
+	Debug.Notification("Enderal AllTogether: bounty of " + iBounty + " cleared")
 EndFunction
 
 ; The unstuck key also ends music that a broken sequence left running; the plugin calls this for each music type the
 ; game has queued, and the game then picks the right music for where you are again.
 Function RemoveMusic(Int aiFormID) global
-	MusicType kMusic = Game.GetForm(aiFormID) as MusicType
+	MusicType kMusic = Game.GetFormEx(aiFormID) as MusicType
 	If kMusic
 		kMusic.Remove()
 	EndIf
@@ -365,9 +425,16 @@ EndFunction
 ; The unstuck key: the same release, with a notification.
 Function Unstuck() global
 	ReleaseHere(True)
+	SlowTimeWithParty(False) ; asked for: even a partner's slowdown that still runs
 	; A fade the engine holds (Skyrim Together's death fade when a bleedout ended without its respawn) isn't an image
 	; space modifier: only fading the game back in lifts it. Only here, not on a partner's release: fading in a game
 	; that isn't faded flashes black.
 	Game.FadeOutGame(False, True, 0.0, 0.5)
+	; The plugin stopped every screen effect a broken sequence left on (MQ05's red knockout, MQ06's High One vision): the
+	; Overwhelming Arcane Fever screen is driven from a script, so it comes back here while the fever lasts.
+	_00E_EPUpdateFunctions kFever = Game.GetPlayer() as _00E_EPUpdateFunctions
+	If kFever
+		kFever.EATFeverOverwhelmed(False, True)
+	EndIf
 	Debug.Notification("Enderal AllTogether: unstuck")
 EndFunction

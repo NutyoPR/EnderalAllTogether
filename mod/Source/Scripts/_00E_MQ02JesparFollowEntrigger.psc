@@ -52,7 +52,7 @@ Function SendEnterEvent()
 		_00E_MC_JesparREF.EvaluatePackage()
 	EndIf
 	If PlayerREF.GetWorldSpace() == Ark && MQ02.GetCurrentStageID() > 140
-		If !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
+		If EnderalAllTogether.RunsHere()
 			MQ02.SetCurrentStageID(160)
 		EndIf
 	EndIf

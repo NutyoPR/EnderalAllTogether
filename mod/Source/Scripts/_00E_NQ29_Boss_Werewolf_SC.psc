@@ -173,8 +173,8 @@ Event OnDeath(Actor akKiller)
 	Bool bLocalKill = !DiedForParty()
 	; Only in the werewolf phase: in the first he only goes into bleedout, and a copy that died early there must not
 	; skip the second. Not again when the death came from the party.
-	If bLocalKill && EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace()
-		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
+	If bLocalKill && Self.GetRace() == GetWerewolfRace()
+		EnderalAllTogether.ShareDeath(Self)
 	EndIf
 	If !NQ29.IsRunning()
 		NQ29.SetCurrentStageID(5)

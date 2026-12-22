@@ -13,7 +13,7 @@ Bool bDone
 
 Event OnTriggerEnter(ObjectReference akActionRef)
 	If akActionRef == PlayerRef && !bDone
-		If EnderalAllTogether.IsLoaded() && !EnderalAllTogether.IsDesignatedPlayer()
+		If !EnderalAllTogether.RunsHere()
 			Return
 		EndIf
 		Int curStage = MQ02.GetCurrentStageID()

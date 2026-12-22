@@ -18,7 +18,7 @@ EndEvent
 ; one Oorbaya per player. Only the leader's game makes it. Going by the killer missed cases: a game whose copy died
 ; from the owner's death report sees no killer, so it was either two Oorbayas or none.
 Bool Function SpawnsHere(Actor akKiller)
-	Return !EnderalAllTogether.IsLoaded() || !EnderalAllTogether.InCoop() || EnderalAllTogether.IsDesignatedPlayer()
+	Return EnderalAllTogether.RunsHere()
 EndFunction
 
 

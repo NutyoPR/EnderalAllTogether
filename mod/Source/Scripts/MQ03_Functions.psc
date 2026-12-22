@@ -327,7 +327,7 @@ Event OnUpdate()
 		; EAT: in co-op only the designated player's timer destroys stones, and shares each one. With a
 		; timer on every game, a stone saved on one could already be destroyed on the other, and the counters split.
 		; The others' timers keep running only to notice the end of the minigame.
-		Bool bDestroyHere = !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop()) || EnderalAllTogether.IsDesignatedPlayer()
+		Bool bDestroyHere = EnderalAllTogether.RunsHere()
 		if !(Saved) && bDestroyHere
 			StoneToDestroy.Activate(StoneToDestroy)
 			_00E_MQ04_StoneFragmentDestroyed.Show(StoneInterval as Int)

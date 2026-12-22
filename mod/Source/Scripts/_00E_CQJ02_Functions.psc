@@ -10,10 +10,7 @@ endFunction
 
 Event OnUpdate()
 
-	; EAT: every player's game used to spawn its own messenger kid (PlaceActorAtMe below), and Skyrim
-	; Together showed each one on every game: one kid per player (2026-12-21). Only the leader's game spawns him now;
-	; the others see that one, and the quest moves on with the leader's conversation.
-	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && !EnderalAllTogether.IsDesignatedPlayer()
+	If !EnderalAllTogether.RunsHere() ; EAT: one messenger kid for the party, from the leader's game
 		Return
 	EndIf
 	

@@ -6,7 +6,7 @@ Event OnActivate(ObjectReference akActionRef)
 	; who used it takes the teddy for everyone: the dog changes and the container empties here too, without the stage
 	; (Skyrim Together syncs it, and may already have: 125) and without the teddy (only the user gets it).
 	If akActionRef != Game.GetPlayer()
-		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsOtherPlayer(akActionRef as Actor)
+		If EnderalAllTogether.IsPartner(akActionRef as Actor)
 			Int iStage = MQ11c.GetCurrentStageID()
 			If iStage == 120 || iStage == 125
 				EATTeddyTaken(True)

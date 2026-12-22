@@ -24,11 +24,6 @@ Event OnUpdate()
 
 EndEvent
 
-; The leader's game, or no party (and always without the plugin).
-Bool Function RunsHere()
-	Return !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
-EndFunction
-
 Event OnLoad()
 	; she died on the leader's game while this one didn't have her loaded
 	If EnderalAllTogether.IsLoaded()
@@ -37,15 +32,15 @@ Event OnLoad()
 EndEvent
 
 Event OnDeath(Actor akKiller)
-	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && EnderalAllTogether.IsDesignatedPlayer()
-		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
+	If EnderalAllTogether.RunsHere()
+		EnderalAllTogether.ShareDeath(Self)
 	EndIf
 EndEvent
 
 Event OnEnterBleedout()
 
 	; a member's copy: the leader's game transforms her (see the notes at the top)
-	If !RunsHere()
+	If !EnderalAllTogether.RunsHere()
 		Return
 	EndIf
 

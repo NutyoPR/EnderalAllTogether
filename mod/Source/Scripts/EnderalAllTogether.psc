@@ -68,10 +68,34 @@ Function ShareSceneStep(String asStep) global native
 ; the scene don't both run it.
 Bool Function ClaimSceneStep(String asStep) global native
 
-; MQ06's High One vision (scene MQ06_SC1_PlayerEncountersHighOne, phase 10's end). That phase waits for Tealor to talk
-; to the player; on a member's game the leader's game moves him, so it only ended after the leader's conversation, when
-; the vision was already over (the 2026-12-19 test: no vision for the member at all). Stage 15 ends the vision; a vision
-; started after it would stay on for good.
+
+; ---- helpers for patched scripts: safe without the plugin ----
+
+; True on the one game that does what only one may (spawn, share a death, run a fight): the leader's in co-op, always
+; alone or without the plugin.
+Bool Function RunsHere() global
+	Return !IsLoaded() || IsDesignatedPlayer()
+EndFunction
+
+; Another player's character as this game shows it.
+Bool Function IsPartner(Actor akActor) global
+	Return IsLoaded() && InCoop() && IsOtherPlayer(akActor)
+EndFunction
+
+; akActor died here: every game kills its copy (ApplySharedDeath).
+Function ShareDeath(Actor akActor) global
+	If akActor && IsLoaded() && InCoop()
+		ShareValue("npcdead:" + akActor.GetFormID(), 1)
+	EndIf
+EndFunction
+
+; The form whose ID follows the prefix of a shared key ("npcdead:1234" gives form 1234).
+Form Function KeyForm(String asKey) global
+	Return Game.GetFormEx(StringUtil.Substring(asKey, StringUtil.Find(asKey, ":") + 1) as Int)
+EndFunction
+
+; MQ06's High One vision (phase 10's end of MQ06_SC1_PlayerEncountersHighOne): that phase waits for Tealor, whom only the
+; leader's game moves, so a member's own copy reached it too late. Stage 15 ends the vision; one started after it stays.
 Function MQ06StartVision(_00E_MQ06_Functions akMQ06) global
 	If !akMQ06 || akMQ06.GetStageDone(15)
 		Return
@@ -200,8 +224,7 @@ Function FrenzyFromPartner(Actor akVictim, Actor akTarget, Float afDamageMult, I
 	EndIf
 EndFunction
 
-; A shared value arrived from the party. Scripts that can't listen for mod events, such as
-; quest scripts, get their updates here.
+; A shared value arrived from the party: forwarded to scripts that can't listen for mod events.
 Function OnShared(String asKey, Int aiValue) global
 	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (testing, see tools/BENCH.md): the partner asks this game to answer its tests
 		If asKey == "bench:listen" && aiValue > 0
@@ -215,43 +238,43 @@ Function OnShared(String asKey, Int aiValue) global
 			kWatch.EATOnShared(asKey, aiValue)
 		EndIf
 	ElseIf StringUtil.Find(asKey, "bounty:") == 0
-		ApplyBounty(Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as Quest, aiValue)
+		ApplyBounty(KeyForm(asKey) as Quest, aiValue)
 	ElseIf StringUtil.Find(asKey, "nq22page:") == 0 && aiValue == 1
-		_00E_NQ22_PageSC kPage = Game.GetFormEx(StringUtil.Substring(asKey, 9) as Int) as _00E_NQ22_PageSC
+		_00E_NQ22_PageSC kPage = KeyForm(asKey) as _00E_NQ22_PageSC
 		If kPage
 			kPage.TakenByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "mq04stone:") == 0 && aiValue == 1
-		_00E_MQ04_Firescript kStone = Game.GetFormEx(StringUtil.Substring(asKey, 10) as Int) as _00E_MQ04_Firescript
+		_00E_MQ04_Firescript kStone = KeyForm(asKey) as _00E_MQ04_Firescript
 		If kStone
 			kStone.SavedByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "mq04destroyed:") == 0 && aiValue == 1
-		_00E_MQ04_Firescript kStone = Game.GetFormEx(StringUtil.Substring(asKey, 14) as Int) as _00E_MQ04_Firescript
+		_00E_MQ04_Firescript kStone = KeyForm(asKey) as _00E_MQ04_Firescript
 		If kStone
 			kStone.DestroyedByParty()
 		EndIf
 	ElseIf asKey == "count:icecaps" ; a party member ate an icecap
 		ApplyIcecaps()
 	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
-		_00E_NQ03_SkullSphereSC kSphere = Game.GetFormEx(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		_00E_NQ03_SkullSphereSC kSphere = KeyForm(asKey) as _00E_NQ03_SkullSphereSC
 		If kSphere
 			kSphere.TakenByParty()
 		Else ; not in memory here: the reward anyway, its OnLoad removes the sphere later
 			_00E_NQ03_SkullSphereSC.RewardFromParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
-		ApplySharedRace(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
+		ApplySharedRace(KeyForm(asKey) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
-		ApplySharedDeath(Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as Actor)
+		ApplySharedDeath(KeyForm(asKey) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value: count * 100000 + its EP)
-		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
+		_00E_EPOnMagicalSymbolDis kSymbol = KeyForm(asKey) as _00E_EPOnMagicalSymbolDis
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
 			kSymbol.TakenByParty()
 		EndIf
 		_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue % 100000, aiValue / 100000)
 	ElseIf StringUtil.Find(asKey, "mystsym:") == 0 && aiValue >= 0 ; a party member took a mystical symbol (value: count * 100000 + its EP)
-		_00E_FS_MysticalSymbolSC kMystical = Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
+		_00E_FS_MysticalSymbolSC kMystical = KeyForm(asKey) as _00E_FS_MysticalSymbolSC
 		If kMystical
 			kMystical.TakenByParty()
 		EndIf
@@ -259,22 +282,21 @@ Function OnShared(String asKey, Int aiValue) global
 	EndIf
 EndFunction
 
-; The leader's state, arriving when this game joins the party or loads a save in it (the plugin calls this instead of
-; OnShared for it): the same, except that what the party collected before only disappears here. No catch-up rewards:
-; in co-op everyone plays it together.
+; The leader's state, on joining or loading in a party: like OnShared, but what the party collected before only
+; disappears here, without rewards.
 Function OnSharedJoin(String asKey, Int aiValue) global
 	If StringUtil.Find(asKey, "skullsphere:") == 0
-		_00E_NQ03_SkullSphereSC kSphere = Game.GetFormEx(StringUtil.Substring(asKey, 12) as Int) as _00E_NQ03_SkullSphereSC
+		_00E_NQ03_SkullSphereSC kSphere = KeyForm(asKey) as _00E_NQ03_SkullSphereSC
 		If kSphere && aiValue == 1
 			kSphere.EATTakenByParty(True) ; otherwise its OnLoad removes it later
 		EndIf
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0
-		_00E_EPOnMagicalSymbolDis kSymbol = Game.GetFormEx(StringUtil.Substring(asKey, 7) as Int) as _00E_EPOnMagicalSymbolDis
+		_00E_EPOnMagicalSymbolDis kSymbol = KeyForm(asKey) as _00E_EPOnMagicalSymbolDis
 		If kSymbol && aiValue >= 0
 			kSymbol.TakenByParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "mystsym:") == 0
-		_00E_FS_MysticalSymbolSC kMystical = Game.GetFormEx(StringUtil.Substring(asKey, 8) as Int) as _00E_FS_MysticalSymbolSC
+		_00E_FS_MysticalSymbolSC kMystical = KeyForm(asKey) as _00E_FS_MysticalSymbolSC
 		If kMystical && aiValue >= 0
 			kMystical.TakenByParty()
 		EndIf
@@ -386,10 +408,8 @@ Function ApplyObjective(Quest akQuest, Int aiIndex, Int aiState) global
 	EndIf
 EndFunction
 
-; The unstuck key, while guards fight you over a bounty they won't let you pay: in co-op the bounty is cleared, free;
-; most such bounties are the mod's fault, not yours (a Dust Pit fighter that only fought you on your partner's game
-; counted as murder here, 2026-12-21), so you don't pay for them. Cleared directly rather than through PlayerPayCrimeGold,
-; which can move you to the faction's jail; stolen items stay with you.
+; The unstuck key, while guards fight you over a bounty they won't let you pay: in co-op it's cleared for free (such
+; bounties are mostly the mod's fault). Not through PlayerPayCrimeGold, which can send you to jail; you keep stolen items.
 Function PayBounty(Int aiFactionID) global
 	Faction kFaction = Game.GetFormEx(aiFactionID) as Faction
 	If !kFaction

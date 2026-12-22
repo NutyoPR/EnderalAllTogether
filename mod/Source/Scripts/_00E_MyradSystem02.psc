@@ -158,7 +158,7 @@ Function PortPlayer(ObjectReference Destination)
 	
 	; EAT: the flight moves and animates the Myrad, which only the leader's game controls; on the others
 	; it would fight the leader's game over the Myrad. Party members get the fade and the trip without the flight.
-	Bool bFlight = akCurrentMyrad != None && (!EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer())
+	Bool bFlight = akCurrentMyrad != None && EnderalAllTogether.RunsHere()
 	if bFlight
 		CallFlightAnimation(akCurrentMyrad)
 	endif

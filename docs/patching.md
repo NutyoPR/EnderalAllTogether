@@ -4,10 +4,28 @@ How the overrides in `mod/Source/Scripts` are written, so the next one looks lik
 
 ## Start from Enderal's source
 
-Copy the script from Enderal's own sources (git.eddoursul.win/enderal/enderalse, `source/scripts/<name in lower
-case>.psc`), not from a disassembly, and change as little as possible. Keep every property, variable and state as it
-is: the plugin's records fill the properties and saves store the variables. New variables are fine; renamed or removed
-ones lose their saved value. Files stay CRLF.
+Copy the script from Enderal's own sources (git.eddoursul.win/enderal/enderalse, `source/scripts/<name>.psc`) at the
+version in `tools/upstream_ref.txt`, not from a disassembly. Files stay CRLF. Only override a script that needs a
+co-op change: every override is one more conflict with other mods and one more file to follow on Enderal updates.
+
+## Changing Enderal's code
+
+Inside a script we already override, Enderal's code can be cleaned up like ours (repeats, dead code), as long as:
+
+1. **What other scripts and saves see stays.** Properties (with their defaults), variables, states, function names,
+   parameters (with their defaults), return types, `Global`, and the `Hidden`/`Conditional` flags on the `Scriptname`
+   line. Records fill the properties, saves store the variables, and fragments we don't override call the functions.
+   New variables are fine; renamed or removed ones lose their saved value.
+2. **Solo play stays the same.** A real Enderal bug fix is fine, but in its own commit that says so, never mixed into
+   a cleanup.
+3. **It's checked.** A change that shouldn't change behavior compiles to the same code; a restructuring (a repeated
+   block made a function) is checked in the `tools/pex_dis.py` diff of the functions it touched.
+
+## When Enderal SE updates
+
+`tools/upstream_ref.txt` holds the Enderal SE version our overrides are based on. `python3 -I tools/upstream_check.py
+<new version> --diff` lists the overrides Enderal changed since then, with Enderal's diff: carry each into our copy,
+then set `upstream_ref.txt` to the new version.
 
 ## What Skyrim Together does to a script
 
@@ -41,4 +59,4 @@ holds the history and the evidence (seen in a log, or read from the scripts).
 ## Building
 
 `tools/build_scripts.sh` (see its header). It rebuilds every script: keep only the .pex files whose code changed
-(`tools/pex_dis.py` shows it), and check that the declarations still match the shipped script.
+(`tools/pex_dis.py` shows it), and check that the declarations still match the shipped script (rule 1 above).

@@ -191,7 +191,8 @@ update. It keeps the original as `OpenPapyrus.pdb.orig`.
 
 ## Building
 Pushes build on GitHub Actions, and the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes
-a release. The tools to compile the patched scripts locally are in `tools/`.
+a release. The tools to compile the patched scripts locally are in `tools/`; how a script patch is written is in
+[docs/patching.md](docs/patching.md).
 
 ## License
 MIT for the plugin and the script changes, see [LICENSE](LICENSE). Enderal's scripts belong to SureAI, so take whatever

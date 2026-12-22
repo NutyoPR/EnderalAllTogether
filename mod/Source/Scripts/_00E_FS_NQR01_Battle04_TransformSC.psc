@@ -2,8 +2,7 @@ Scriptname _00E_FS_NQR01_Battle04_TransformSC extends Actor Conditional
 ; Raga Shadowclaw, the Dust Pit's fourth fight (FS_NQR01): at 0 health she goes into bleedout and turns into a werewolf.
 
 ; EAT: Skyrim Together downs her copies when the leader's game has her at 0 health, even in bleedout. So only the leader's
-; game transforms her (her copies stay essential and respawn as a werewolf with the race change), and her death there
-; is shared, since Skyrim Together's own can't kill an essential copy.
+; game transforms her, and her new race and her death there are shared ("npcrace:", "npcdead:").
 
 ;=====================================================================================
 ;              							EVENTS                  					 
@@ -22,8 +21,21 @@ EndEvent
 Event OnLoad()
 	; she died on the leader's game while this one didn't have her loaded
 	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ApplySharedRace(Self, False)
 		EnderalAllTogether.ApplySharedDeath(Self, False)
 	EndIf
+EndEvent
+
+Event OnRaceSwitchComplete()
+
+	If !EnderalAllTogether.IsLoaded() || (Self.GetRace() != WerewolfRace && Self.GetRace() != WerewolfBeastRace)
+		Return
+	EndIf
+	If EnderalAllTogether.RunsHere() && EnderalAllTogether.InCoop()
+		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), Self.GetRace().GetFormID())
+	EndIf
+	EnderalAllTogether.ApplySharedDeath(Self, False)
+
 EndEvent
 
 Event OnDeath(Actor akKiller)
@@ -53,6 +65,15 @@ Event OnEnterBleedout()
 		Self.PlayIdle(IdleDrinkPotion)
 		Utility.Wait(5)
 		Self.SetGhost(False)
+		; EAT: the race change drops them here only, her copies kept holding the axes
+		Weapon kLeft = Self.GetEquippedWeapon(True)
+		Weapon kRight = Self.GetEquippedWeapon()
+		If kLeft
+			Self.UnequipItem(kLeft, False, True)
+		EndIf
+		If kRight
+			Self.UnequipItem(kRight, False, True)
+		EndIf
 		AbWerewolf.Cast(Self, Self)
 		WerewolfChange.Cast(Self, Self)
 		Self.SetActorValue("Health", Self.GetBaseActorValue("Health")*fHealthMultiplicator)

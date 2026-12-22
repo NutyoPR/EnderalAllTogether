@@ -31,7 +31,8 @@ then set `upstream_ref.txt` to the new version.
 
 - Quest stages run on every game (each runs the stage fragment).
 - Scenes run on every game, each at its own pace.
-- An NPC's AI runs on one game (the owner); a copy dies when the owner's health hits 0, even in essential bleedout.
+- An NPC's AI runs on one game (the owner); when the owner's health hits 0 a copy dies, or goes
+  down if it's essential. Races aren't synced (`npcrace:`).
 - Anything spawned with `PlaceActorAtMe` shows on every game.
 - A player's magic effects are copied to their character on the other games, and their hits and activations replayed.
 

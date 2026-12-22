@@ -12,6 +12,12 @@ Event OnHit(ObjectReference akAggressor, Form akSource, Projectile akProjectile,
 		Return
 	EndIf
 
+	; EAT: a remark after the last scene line of a fight replaces the next fight's introduction, on this game only
+	Actor kFighter = (Self as ObjectReference) as Actor
+	If kFighter && kFighter.IsDead()
+		Return
+	EndIf
+
 	If bReady
 		
 		if Utility.RandomInt(1, 100 ) >= 50

@@ -130,6 +130,11 @@ EndFunction
 Function OnPartySceneStep(String asStep) global
 	If asStep == "MQ06Vision"
 		MQ06StartVision(Game.GetFormFromFile(0x0002EBA4, "Skyrim.esm") as _00E_MQ06_Functions)
+	ElseIf StringUtil.Find(asStep, "DustPit") == 0
+		_00E_NQR01_Functions kDustPit = Game.GetFormFromFile(0x0013EB12, "Skyrim.esm") as _00E_NQR01_Functions
+		If kDustPit
+			kDustPit.EATPartyStep(asStep)
+		EndIf
 	EndIf
 EndFunction
 
@@ -369,7 +374,9 @@ Function ApplySharedDeath(Actor akActor, Bool abCheckLoaded = True) global
 		akActor.SetRace(kRace)
 		Return
 	EndIf
-	akActor.KillEssential()
+	; KillEssential only ends it for unique NPCs, which most bosses aren't
+	akActor.GetActorBase().SetEssential(False)
+	akActor.Kill()
 EndFunction
 
 ; A bounty board quest moved on in someone else's game: show the same objectives here (the stage itself is shared by

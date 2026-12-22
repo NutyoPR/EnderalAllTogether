@@ -215,8 +215,61 @@ Function Teleport(Actor akActor, ObjectReference objLocation, bool bOut = false)
 	
 EndFunction
 
+; EAT: a member's copy of the beast's scene can fall behind or end early (it ends if the cage opener gets into a fight),
+; leaving them stuck in the pit: the leader's steps carry them through what their scene didn't do itself.
+Bool bGiantFreed = False
+Bool bTharaelFight = False
+Bool bTharaelTeleport = False
+Bool bTharaelTalk = False
+
+Function EATShareStep(String asStep)
+
+	If EnderalAllTogether.IsLoaded()
+		EnderalAllTogether.ShareSceneStep(asStep) ; only the leader's game shares it
+	EndIf
+
+EndFunction
+
+; A fight fought again after the leader reloaded: a member may still have the fighter's death and race from last time.
+Function EATForgetFighter(Actor akFighter)
+
+	If akFighter && EnderalAllTogether.IsLoaded() && EnderalAllTogether.RunsHere() && EnderalAllTogether.InCoop()
+		EnderalAllTogether.ShareValue("npcdead:" + akFighter.GetFormID(), 0)
+		EnderalAllTogether.ShareValue("npcrace:" + akFighter.GetFormID(), 0)
+	EndIf
+
+EndFunction
+
+Function EATPartyStep(String asStep)
+
+	If GetCurrentStageID() < 75 || PlayerREF.GetParentCell() != NQR01_SC01_PlayerStartFightMarker.GetParentCell()
+		; elsewhere, or teleported out already: only the talk is left
+		If asStep == "DustPitTalk" && bTharaelTeleport
+			StartSC05()
+		EndIf
+		Return
+	EndIf
+
+	If asStep == "DustPitGiant"
+		Wait(5) ; the opener's walk in this game's own scene normally ends within a second
+		If !bGiantFreed
+			FS_NQR01_Battle05_CageOpenerREF.Disable()
+		EndIf
+	ElseIf asStep == "DustPitFight"
+		TharaelStartCombat()
+	ElseIf asStep == "DustPitTeleport"
+		TharaelStopCombat()
+		TeleportTharaelAndPlayer()
+	ElseIf asStep == "DustPitTalk" && bTharaelTeleport
+		StartSC05()
+	EndIf
+
+EndFunction
+
 Function GiantIntimidate()
 
+	bGiantFreed = True
+	EATShareStep("DustPitGiant")
 	FS_NQR01_Battle05_CageOpenerREF.Disable()
 	Debug.SendAnimationEvent(_00E_NQR01_Battle05_Parent, "aggroWarningStart")
 	_00E_NPCOorbaya_IdleScreamM.Play(_00E_NQR01_Battle05_Parent)
@@ -225,6 +278,9 @@ EndFunction
 
 Function Attack01()
 
+	If bTharaelFight ; EAT: the leader's fight is on, don't take the controls again
+		Return
+	EndIf
 	Game.DisablePlayerControls()
 	_00E_NQR01_Battle05_Parent.SetGhost(true)
 	bAnimationFired = false
@@ -362,6 +418,7 @@ Function StartArenaBattle04()
 		NQR01_SC01_ArenaBattle_04 = Game.GetForm(0x00043C12) as Scene
 	EndIf
 	
+	EATForgetFighter(NQR01_Battle04_EnemyREF)
 	StartArenaBattle(45, NQR01_Battle04_EnemyREF, NQR01_SC01_ArenaBattle_04)
 	
 EndFunction
@@ -369,12 +426,17 @@ EndFunction
 
 Function StartArenaBattle05()
 
+	bGiantFreed = False
+	bTharaelFight = False
+	bTharaelTeleport = False
+	bTharaelTalk = False
 	if _00E_NQR01_Battle05_Parent == NONE
 		_00E_NQR01_Battle05_Parent = Game.GetForm(0x00043C1C) as Actor
 	EndIf
 	
 	ArenaBattle_05_Enemy.ForceRefIfEmpty(_00E_NQR01_Battle05_Parent)
 
+	EATForgetFighter(_00E_NQR01_Battle05_Parent)
 	StartArenaBattle(35, _00E_NQR01_Battle05_Parent, NQR01_SC01_ArenaBattle_05)
 	
 EndFunction
@@ -582,6 +644,11 @@ EndFunction
 
 Function TharaelStartCombat()
 
+	If bTharaelFight
+		Return
+	EndIf
+	bTharaelFight = True
+	EATShareStep("DustPitFight")
 	Game.RequestAutoSave()
 	_00E_A2_GhostwalkTeleportVFX.Stop(_00E_SC_TharaelREF)
 	_00E_PlayerFunctions.GetSoundControl().RemoveSilence()
@@ -618,6 +685,11 @@ EndFunction
 
 Function TeleportTharaelAndPlayer()
 
+	If bTharaelTeleport
+		Return
+	EndIf
+	bTharaelTeleport = True
+	EATShareStep("DustPitTeleport")
 	Game.DisablePlayerControls()
 	_00E_SC_TharaelREF.PlayIdle(IdleMagic_01)
 	Debug.SendAnimationEvent(_00E_SC_TharaelREF, "IdleForceDefaultState")
@@ -646,6 +718,11 @@ EndFunction
 
 Function StartSC05()
 
+	If bTharaelTalk
+		Return
+	EndIf
+	bTharaelTalk = True
+	EATShareStep("DustPitTalk")
 	SetCurrentStageID(80)
 	Game.ForceFirstPerson()
 	_00E_TeleportGlobal.SetValueInt(0)

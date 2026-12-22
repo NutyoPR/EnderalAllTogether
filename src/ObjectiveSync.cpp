@@ -154,7 +154,7 @@ namespace EAT::ObjectiveSync
 
     void Poll()
     {
-        const bool share = Net::HasPeers();
+        const bool share = Net::HasPeersSnapshot();
         // Waiting for the leader's state: an objective this save sets as it loads isn't sent (and stays a change, found
         // once the wait is over, unless the leader's state replaces it).
         const bool awaiting = GlobalSync::AwaitingState();

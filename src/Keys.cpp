@@ -45,7 +45,7 @@ namespace EAT::Keys
                     SKSE::log::warn("ini: {} = \"{}\" isn't a key code (0-255), ignored", name, value);
                     continue;
                 }
-                if (name == "iUnstuckKey" && key > 0)
+                if (name == "iUnstuckKey")
                     g_unstuckKey = key;
                 else if (name == "iBenchRunKey")
                     g_benchKey = key;

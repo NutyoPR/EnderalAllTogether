@@ -58,7 +58,7 @@ namespace EAT::SharedValues
 
         bool ValidKey(std::string_view a_key)
         {
-            return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string_view::npos;
+            return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@\x1e") == std::string_view::npos;
         }
 
         // a_join: part of the leader's state for this joining game, not something a party member just did.

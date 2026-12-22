@@ -6,6 +6,7 @@
 #include <deque>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "SkyrimTogether.h"
@@ -42,6 +43,7 @@ namespace EAT::Net
         PeerHandler                   g_onPeer;
         std::mutex                    g_lock;
         std::set<std::uint32_t>       g_peers;
+        bool                          g_wasInParty = false;
         std::deque<Packet>            g_urgent;
         std::deque<Packet>            g_bulk;
         std::vector<Packet>           g_inbox;  // received, not yet handled (DrainInbox)
@@ -163,11 +165,12 @@ namespace EAT::Net
         queue.push_back({ a_to, std::move(a_message) });
     }
 
-    void ClearOutbox()
+    void ClearQueues()
     {
         std::scoped_lock l(g_lock);
         g_urgent.clear();
         g_bulk.clear();
+        g_inbox.clear();
     }
 
     void DrainInbox()
@@ -237,11 +240,11 @@ namespace EAT::Net
     {
         const bool       inParty = InParty();
         std::scoped_lock l(g_lock);
-        if (!inParty) {
-            g_peers.clear();  // left the party: forget its members (rejoining reports them again)
-            return false;
-        }
-        return !g_peers.empty();
+        // Left the party: forget its members (rejoining reports them again). Only then: the first ones can be reported just
+        // before IsInParty turns true, and only once.
+        if (std::exchange(g_wasInParty, inParty) && !inParty)
+            g_peers.clear();
+        return inParty && !g_peers.empty();
     }
 
     std::uint32_t LocalId()

@@ -124,7 +124,7 @@ namespace
             return;
         EAT::GlobalSync::OnGameUnloaded();
         EAT::Work::Clear();  // what scripts of the old game queued
-        EAT::Net::ClearOutbox();
+        EAT::Net::ClearQueues();
         EAT::ObjectiveSync::OnGameUnloaded();
         EAT::Party::OnGameUnloaded();
         EAT::Voice::OnGameUnloaded();

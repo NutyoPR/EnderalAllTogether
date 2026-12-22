@@ -3,6 +3,7 @@
 #include <chrono>
 #include <deque>
 #include <format>
+#include <mutex>
 
 #include "Forms.h"
 #include "Net.h"
@@ -34,10 +35,12 @@ namespace EAT::LineScripts
             clock::time_point at{};
         };
 
-        // main thread (the topic info events, the tick and the party's messages all come on it)
+        // Main thread (the tick and the party's messages).
         clock::time_point g_menuSeen{};
         std::deque<Line>  g_early;  // member: waiting for the party menu
-        std::deque<Line>  g_held;   // leader: waiting for the conversation to count as open
+        // Under g_lock: whether the topic info events always come on the main thread isn't checked.
+        std::mutex        g_lock;
+        std::deque<Line>  g_held;  // leader: waiting for the conversation to count as open
         RE::FormID        g_lastPartner{};
         clock::time_point g_lastPartnerAt{};
 
@@ -46,7 +49,7 @@ namespace EAT::LineScripts
             return g_menuSeen != clock::time_point{} && clock::now() - g_menuSeen <= kMenuGrace;
         }
 
-        // The NPC this game's player is talking to in the dialogue menu.
+        // The NPC this game's player is talking to in the dialogue menu. Under g_lock.
         bool IsConversationPartner(const RE::TESObjectREFR* a_speaker)
         {
             const auto topics = RE::MenuTopicManager::GetSingleton();
@@ -111,7 +114,8 @@ namespace EAT::LineScripts
                 if (!speaker || IsTemporary(speaker->GetFormID()) || !info || !info->parentTopic || IsSceneLine(info))
                     return RE::BSEventNotifyControl::kContinue;
 
-                const Line line{ speaker->GetFormID(), a_event->topicInfoFormID, a_event->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin, clock::now() };
+                const Line       line{ speaker->GetFormID(), a_event->topicInfoFormID, a_event->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin, clock::now() };
+                std::scoped_lock l(g_lock);
                 if (IsConversationPartner(speaker)) {
                     Flush();
                     Send(line);
@@ -127,6 +131,7 @@ namespace EAT::LineScripts
             }
 
             // The held lines of the NPC the conversation is now with, in order; the rest are dropped once too old.
+            // Under g_lock.
             static void Flush()
             {
                 const auto now = clock::now();
@@ -180,16 +185,19 @@ namespace EAT::LineScripts
 
         const auto now = clock::now();
         // Leader: who the conversation is with, kept fresh for the line that ends just after it.
-        if (const auto topics = RE::MenuTopicManager::GetSingleton(); topics && topics->menuOpen) {
-            if (const auto partner = topics->speaker.get()) {
-                g_lastPartner = partner->GetFormID();
-                g_lastPartnerAt = now;
+        {
+            std::scoped_lock l(g_lock);
+            if (const auto topics = RE::MenuTopicManager::GetSingleton(); topics && topics->menuOpen) {
+                if (const auto partner = topics->speaker.get()) {
+                    g_lastPartner = partner->GetFormID();
+                    g_lastPartnerAt = now;
+                }
+                if (!g_held.empty())
+                    TopicSink::Flush();
             }
-            if (!g_held.empty())
-                TopicSink::Flush();
+            while (!g_held.empty() && now - g_held.front().at > kPartnerGrace)
+                g_held.pop_front();
         }
-        while (!g_held.empty() && now - g_held.front().at > kPartnerGrace)
-            g_held.pop_front();
 
         while (!g_early.empty()) {
             if (now - g_early.front().at > kEarlyLineWait) {
@@ -208,6 +216,7 @@ namespace EAT::LineScripts
     {
         g_menuSeen = {};
         g_early.clear();
+        std::scoped_lock l(g_lock);
         g_held.clear();
         g_lastPartner = {};
     }

@@ -30,8 +30,8 @@ namespace EAT::Net
     // wait behind everything else, so a scene release or a Myrad trip is never stuck behind it.
     void Queue(std::string a_message, std::uint32_t a_to = 0, bool a_bulk = false);
 
-    // Drops everything not yet sent (a save is loading: its messages belong to the old game).
-    void ClearOutbox();
+    // Drops everything not yet sent or handled (a save is loading: it belongs to the old game).
+    void ClearQueues();
 
     // Hands every received message to the handler, in order. Game thread, every frame.
     void DrainInbox();

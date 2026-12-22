@@ -241,6 +241,8 @@ namespace EAT::Party
                 if (now >= a_frenzy.endMs)
                     return true;
                 const auto victim = RE::TESForm::LookupByID<RE::Actor>(a_frenzy.victim);
+                if (victim && victim->IsDead())
+                    return true;
                 const auto found = a_frenzy.target ? RE::TESForm::LookupByID<RE::Actor>(a_frenzy.target) : nullptr;
                 const auto target = found && found->IsDead() ? nullptr : found;  // died meanwhile: it picks its own fight
                 if (!ReadyForFrenzy(victim, true) || (a_frenzy.target && !found) || (target && !ReadyForFrenzy(target, false)))
@@ -581,7 +583,8 @@ namespace EAT::Party
             g_playerWasDown = down;
         }
         // In a party kill moves stay off, whatever a loaded save or a script put back (see kKillMoveGlobal).
-        if (Net::HasPeers()) {
+        const bool peers = Net::HasPeersSnapshot();
+        if (peers) {
             if (const auto killMove = RE::TESForm::LookupByID<RE::TESGlobal>(kKillMoveGlobal); killMove && killMove->value != 0.0f) {
                 if (!std::exchange(g_loggedKillMove, true))
                     SKSE::log::info("kill moves were on ({}) in a party: turned off again", killMove->value);
@@ -589,7 +592,7 @@ namespace EAT::Party
             }
         }
         if (!g_frenzies.empty()) {
-            if (Net::HasPeers())
+            if (peers)
                 ApplyFrenzies();
             else
                 g_frenzies.clear();  // left the party

@@ -29,7 +29,7 @@ All of them are safe without the plugin.
 | Telling a partner from an NPC | `EnderalAllTogether.IsPartner(akActor)` |
 | World state Skyrim Together doesn't sync | `ShareValue` / `GetSharedValue`, handled in `OnShared` with `KeyForm(asKey)` |
 | A travel the party should follow | `EnderalAllTogether.ShareTravel(marker)` right before the player's own `MoveTo` |
-| A book script under unpaused menus | the `STR_ReadPending` wait every `OnRead` override uses |
+| A book script under unpaused menus | `EnderalAllTogether.WaitForBookClosed()`, behind the `STR_ReadPending` flag every `OnRead` override has |
 
 Natives (`IsDesignatedPlayer`, `ShareValue`...) need an `IsLoaded()` check first; the helpers do it for you.
 

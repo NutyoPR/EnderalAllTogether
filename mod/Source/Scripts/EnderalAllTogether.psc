@@ -89,6 +89,13 @@ Function ShareDeath(Actor akActor) global
 	EndIf
 EndFunction
 
+; Returns once the book menu is closed: unpaused menus run OnRead while you're still reading.
+Function WaitForBookClosed() global
+	While UI.IsMenuOpen("Book Menu")
+		Utility.WaitMenuMode(0.2)
+	EndWhile
+EndFunction
+
 ; The form whose ID follows the prefix of a shared key ("npcdead:1234" gives form 1234).
 Form Function KeyForm(String asKey) global
 	Return Game.GetFormEx(StringUtil.Substring(asKey, StringUtil.Find(asKey, ":") + 1) as Int)

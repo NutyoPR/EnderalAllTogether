@@ -20,14 +20,12 @@ Function UpdateMQ11b()
 EndFunction
 
 Event OnRead()
-	; EAT: unpaused menus run this while you read: wait for the book to close, once
+	; EAT: wait for the book to close, once (unpaused menus run this while you read)
 	If STR_ReadPending
 		Return
 	EndIf
 	STR_ReadPending = True
-	While UI.IsMenuOpen("Book Menu")
-		Utility.WaitMenuMode(0.2)
-	EndWhile
+	EnderalAllTogether.WaitForBookClosed()
 	STR_ReadPending = False
 
     UpdateMQ11b()

@@ -233,6 +233,16 @@ EndFunction
 
 ; A shared value arrived from the party: forwarded to scripts that can't listen for mod events.
 Function OnShared(String asKey, Int aiValue) global
+	ApplyShared(asKey, aiValue, False)
+EndFunction
+
+; The leader's state, on joining or loading in a party: like OnShared, but what the party collected before only
+; disappears here, without rewards.
+Function OnSharedJoin(String asKey, Int aiValue) global
+	ApplyShared(asKey, aiValue, True)
+EndFunction
+
+Function ApplyShared(String asKey, Int aiValue, Bool abJoin) global
 	If StringUtil.Find(asKey, "bench:") == 0 ; EATBench (testing, see tools/BENCH.md): the partner asks this game to answer its tests
 		If asKey == "bench:listen" && aiValue > 0
 			EATBench.Answer(aiValue)
@@ -265,9 +275,10 @@ Function OnShared(String asKey, Int aiValue) global
 		ApplyIcecaps()
 	ElseIf StringUtil.Find(asKey, "skullsphere:") == 0 && aiValue == 1 ; a party member used NQ03's master skull
 		_00E_NQ03_SkullSphereSC kSphere = KeyForm(asKey) as _00E_NQ03_SkullSphereSC
-		If kSphere
-			kSphere.TakenByParty()
-		Else ; not in memory here: the reward anyway, its OnLoad removes the sphere later
+		If kSphere ; only while it's in memory here; otherwise its OnLoad removes it later
+			kSphere.EATTakenByParty(True)
+		EndIf
+		If !abJoin
 			_00E_NQ03_SkullSphereSC.RewardFromParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
@@ -279,36 +290,40 @@ Function OnShared(String asKey, Int aiValue) global
 		If kSymbol ; only while it's in memory here; otherwise its OnLoad removes it later
 			kSymbol.TakenByParty()
 		EndIf
-		_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue % 100000, aiValue / 100000)
+		If !abJoin
+			_00E_EPOnMagicalSymbolDis.RewardFromParty(aiValue % 100000, aiValue / 100000)
+		EndIf
 	ElseIf StringUtil.Find(asKey, "mystsym:") == 0 && aiValue >= 0 ; a party member took a mystical symbol (value: count * 100000 + its EP)
 		_00E_FS_MysticalSymbolSC kMystical = KeyForm(asKey) as _00E_FS_MysticalSymbolSC
 		If kMystical
 			kMystical.TakenByParty()
 		EndIf
-		_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue % 100000, aiValue / 100000)
+		If !abJoin
+			_00E_FS_MysticalSymbolSC.RewardFromParty(aiValue % 100000, aiValue / 100000)
+		EndIf
 	EndIf
 EndFunction
 
-; The leader's state, on joining or loading in a party: like OnShared, but what the party collected before only
-; disappears here, without rewards.
-Function OnSharedJoin(String asKey, Int aiValue) global
-	If StringUtil.Find(asKey, "skullsphere:") == 0
-		_00E_NQ03_SkullSphereSC kSphere = KeyForm(asKey) as _00E_NQ03_SkullSphereSC
-		If kSphere && aiValue == 1
-			kSphere.EATTakenByParty(True) ; otherwise its OnLoad removes it later
-		EndIf
-	ElseIf StringUtil.Find(asKey, "magsym:") == 0
-		_00E_EPOnMagicalSymbolDis kSymbol = KeyForm(asKey) as _00E_EPOnMagicalSymbolDis
-		If kSymbol && aiValue >= 0
-			kSymbol.TakenByParty()
-		EndIf
-	ElseIf StringUtil.Find(asKey, "mystsym:") == 0
-		_00E_FS_MysticalSymbolSC kMystical = KeyForm(asKey) as _00E_FS_MysticalSymbolSC
-		If kMystical && aiValue >= 0
-			kMystical.TakenByParty()
-		EndIf
-	Else
-		OnShared(asKey, aiValue)
+; A symbol a party member took: the message, sound, EP and achievement upstream gives for taking it yourself. aiCount:
+; the party's count with this symbol (0: the synced count here). The achievement comes at aiAchievementAt.
+Function RewardSymbol(GlobalVariable akCollected, Message akMessage, Int aiTotal, Int aiRewardExp, Int aiCount, String asAchievement, Int aiAchievementAt) global
+	If !akCollected
+		Return
+	EndIf
+	Int iCount = aiCount
+	If iCount <= 0
+		iCount = akCollected.GetValueInt()
+	EndIf
+	If akMessage
+		akMessage.Show(iCount, aiTotal)
+	EndIf
+	Sound kSound = Game.GetFormFromFile(0x0003CAE6, "Skyrim.esm") as Sound ; _00E_MagicalSymbolSound
+	If kSound
+		kSound.Play(Game.GetPlayer())
+	EndIf
+	_00E_EPHandler.GiveEp(aiRewardExp + iCount * 2)
+	If iCount == aiAchievementAt
+		Steam.UnlockAchievement(asAchievement)
 	EndIf
 EndFunction
 

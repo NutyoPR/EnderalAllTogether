@@ -85,29 +85,13 @@ Function TakenByParty()
 EndFunction
 
 ; A party member took a mystical symbol (called by EnderalAllTogether.OnShared). Symbols aren't persistent, so the
-; reward can't depend on the symbol being loaded here: its forms are looked up instead. aiCount: the party's count with
-; this symbol (0 from an older version: the synced count here).
+; reward can't depend on the symbol being loaded here: its forms are looked up instead.
 Function RewardFromParty(Int aiRewardExp, Int aiCount = 0) global
 	GlobalVariable kCollected = Game.GetFormFromFile(0x0002E5AE, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalCollected
 	GlobalVariable kTotal = Game.GetFormFromFile(0x0002E5AF, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalTotal
 	Message kMessage = Game.GetFormFromFile(0x0002E5B1, "Enderal - Forgotten Stories.esm") as Message ; _00E_FS_Levelsystem_MysticalSymbolCollected
-	Sound kSound = Game.GetFormFromFile(0x0003CAE6, "Skyrim.esm") as Sound ; _00E_MagicalSymbolSound
-	If !kCollected
-		Return
-	EndIf
-	Int iCount = aiCount
-	If iCount <= 0
-		iCount = kCollected.GetValueInt()
-	EndIf
-	If kMessage && kTotal
-		kMessage.Show(iCount, kTotal.GetValueInt())
-	EndIf
-	If kSound
-		kSound.Play(Game.GetPlayer())
-	EndIf
-	_00E_EPHandler.GiveEp(aiRewardExp + iCount * 2)
-	If iCount == 15
-		Steam.UnlockAchievement("END_FETCHQUEST_02")
+	If kTotal
+		EnderalAllTogether.RewardSymbol(kCollected, kMessage, kTotal.GetValueInt(), aiRewardExp, aiCount, "END_FETCHQUEST_02", 15)
 	EndIf
 EndFunction
 

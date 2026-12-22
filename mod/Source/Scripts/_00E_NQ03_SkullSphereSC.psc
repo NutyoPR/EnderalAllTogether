@@ -76,11 +76,6 @@ EndFunction
 
 ; A partner used the sphere (called by EnderalAllTogether.OnShared, once per game: the shared value only arrives as a
 ; change once). The sphere goes, and this player gets the same reward.
-Function TakenByParty()
-	EATTakenByParty(True)
-	RewardFromParty()
-EndFunction
-
 Function RewardFromParty() global
 	Actor kPlayer = Game.GetPlayer()
 	GlobalVariable kPoints = Game.GetFormFromFile(0x00031ACB, "Skyrim.esm") as GlobalVariable ; Lernpunkte

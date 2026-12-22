@@ -12,7 +12,7 @@ EndFunction
 
 Event OnActivate(ObjectReference akActionRef)
     If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
-    	Return
+        Return
     EndIf
     if doubleclick  ; already moving: a second pull mid-ride does nothing
         return

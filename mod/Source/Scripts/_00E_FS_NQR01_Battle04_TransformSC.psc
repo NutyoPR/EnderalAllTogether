@@ -1,14 +1,9 @@
 Scriptname _00E_FS_NQR01_Battle04_TransformSC extends Actor Conditional 
 ; Raga Shadowclaw, the Dust Pit's fourth fight (FS_NQR01): at 0 health she goes into bleedout and turns into a werewolf.
 
-; Enderal AllTogether notes (2026-12-21 co-op test)
-; - Skyrim Together kills a copy as soon as the game that runs its AI has it at 0 health. There she was only in her
-;   bleedout, so on the member's game she went down too, ran her own transform, dropped her essential flag and then
-;   died for good to the next hit: the member's fight ended (teleported out, and a murder bounty for that hit) while
-;   the leader's went on against her werewolf form.
-; - Only the leader's game (the one that runs her) transforms her now. Its race change makes Skyrim Together respawn
-;   the others' copy as a werewolf, and her copy there stays essential, so nothing but the party ends the fight.
-; - Her death there is shared ("npcdead:", ApplySharedDeath): Skyrim Together's own death can't kill an essential copy.
+; EAT: Skyrim Together downs her copies when the leader's game has her at 0 health, even in bleedout. So only the leader's
+; game transforms her (her copies stay essential and respawn as a werewolf with the race change), and her death there
+; is shared, since Skyrim Together's own can't kill an essential copy.
 
 ;=====================================================================================
 ;              							EVENTS                  					 

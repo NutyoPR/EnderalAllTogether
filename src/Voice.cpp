@@ -23,8 +23,7 @@ namespace EAT::Voice
         // The same line played here moments ago (both games run the scene): don't play the partner's copy too.
         constexpr auto kSameLineWindow = std::chrono::seconds(20);
         // A scene line of the leader's NPC waits this long for this game's own copy of the scene to speak it (it usually
-        // runs the scene a moment later) before it plays here. The two games ran the Dust Pit's fight scenes one to two
-        // seconds apart (2026-12-21).
+        // runs the scene a moment later, one to two seconds in the Dust Pit) before it plays here.
         constexpr auto kSceneLineGrace = std::chrono::milliseconds(3000);
         // Subtitles stay at least this long, plus a little per character, when the voice is shorter or missing.
         constexpr auto kMinLine = std::chrono::milliseconds(1500);

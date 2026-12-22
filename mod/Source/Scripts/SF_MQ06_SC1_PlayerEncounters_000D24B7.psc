@@ -79,12 +79,9 @@ EndFunction
 GlobalVariable Property AllowIdleChatter Auto
 _00E_MQ06_Functions Property MQ06 Auto
 
-; EAT: phase 10's end starts the High One vision (TurnActorsTranslucent), and only stage 15 (EndVision)
-; ends it, 4.1 s after the stage. Stage 15 comes from the leader's dialogue line, so in co-op it can reach a member's game
-; before that game's own copy of the scene gets to phase 10's end (5 s late in the first 2026-12-19 test, 108 s in the
-; second: the phase waits for Tealor, whom the leader's game moves). The vision then started after EndVision had removed it
-; and stayed on for good, or, once that was guarded, never showed. The leader's game now shares the step: everyone in the
-; room gets the vision when the leader does, once.
+; EAT: phase 10's end starts the High One vision and only stage 15 ends it. A member's copy of the scene reaches phase
+; 10 late (it waits for Tealor, whom the leader's game moves), after the leader's stage 15: the leader shares the step,
+; and everyone in the room gets the vision with the leader, once.
 Function StartVision()
 	If EnderalAllTogether.IsLoaded()
 		EnderalAllTogether.ShareSceneStep("MQ06Vision") ; only the leader's game shares it

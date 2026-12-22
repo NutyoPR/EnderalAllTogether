@@ -43,7 +43,7 @@ Event OnHit(ObjectReference akAggressor, Form akWeapon, Projectile akProjectile,
 		endIf
 	elseif !EnderalAllTogether.IsPartner(akAggressor as Actor) || akProjectile || (akWeapon && akWeapon != UnarmedWeapon)
 		; EAT: a party member's fists reach the opponent on this game too (Skyrim Together replays
-		; them). That's a player in the brawl, not someone jumping in: it no longer calls the brawl off. A party
+		; them). That's a player in the brawl, not someone jumping in: it doesn't call the brawl off. A party
 		; member's weapon or spell still does.
 		GetOwningQuest().SetCurrentStageID(150)
 	endIf

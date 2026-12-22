@@ -292,12 +292,12 @@ ENDevent
 ; partner's game (a 2500 gold deposit vanished). Your balance is now kept in your own save, and the box is put back to
 ; it before the bank reads it. Gold is personal in Skyrim Together, so the bank account is too.
 ; Deposits, withdrawals and interest change this balance; the box only mirrors it.
-int iEATBalance = -1 ; -1: not recorded yet (save from before this fix)
+int iEATBalance = -1 ; -1: not recorded yet (a save older than this)
 
 Function EATRestoreBalance()
 	int iBox = REFdepositBox.GetItemCount(Gold)
 	If iEATBalance < 0
-		; A save from before this fix that used the bank: the box is still this save's own, take it as the balance.
+		; An older save that used the bank: the box is still this save's own, take it as the balance.
 		; Never used here: the box may hold a partner's gold (synced when they entered the vault first), so start at 0.
 		If Registered || ZinsHistory > 0 || Deposited > 0
 			iEATBalance = iBox

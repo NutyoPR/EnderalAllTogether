@@ -158,9 +158,8 @@ namespace
     void Frame()
     {
         const bool connected = EAT::Net::IsConnected();
-        // For IsDesignatedPlayer, ShareTravel and the like on script threads. At the network's 60 Hz, not every frame
-        // (at 144 fps that was more than twice as often for nothing), and also in menus: scripts still run there. Never
-        // settled once: the leader changes when they leave or drop, and the party when someone joins or it ends.
+        // For IsDesignatedPlayer, ShareTravel and the like on script threads: at the network's 60 Hz, menus included
+        // (scripts run there too), and always (the leader and the party can change at any time).
         if (const auto now = steady_clock::now(); connected && now - g_lastRefresh >= kNetPeriod) {
             g_lastRefresh = now;
             EAT::Net::RefreshSnapshots();

@@ -16,11 +16,9 @@ Bool bTransformed = False ; the second phase started on this game
 Bool bRaceSwapped = False ; he's a werewolf on this game
 Bool bHealed = False      ; his second phase health is in place on this game
 
-; Enderal AllTogether notes
-; - The second phase used to cast WerewolfChange_Arveldhiin. That spell also carries a werewolf type effect, which makes
-;   Skyrim Together sync his animations as a werewolf's the moment it lands, seconds before SetRace actually changes his
-;   body: his animation broke on every game. The spell's script did only what Transform() and SwapRace() do, so those
-;   run here instead.
+; EAT notes
+; - WerewolfChange_Arveldhiin isn't cast: its werewolf type effect makes Skyrim Together animate him as a werewolf
+;   seconds before SetRace changes his body. Transform() and SwapRace() do what its script did.
 ; - Skyrim Together doesn't sync an NPC's race, so the game that swaps him shares it ("npcrace:", ApplySharedRace), and
 ;   a game it reaches first starts the second phase there too (OnRaceSwitchComplete).
 ; - Skyrim Together only passes on a death from the game that runs his AI, so a death in the werewolf phase is shared

@@ -14,6 +14,7 @@ versions are left alone.
 Usage: python3 tools/make_esp.py "<path to the Enderal SE folder with Skyrim.esm>"
 """
 import os
+import pathlib
 import struct
 import sys
 import zlib
@@ -167,7 +168,7 @@ def subrecords(body):
 
 
 def read_records(path, want):
-    data = open(path, "rb").read()
+    data = pathlib.Path(path).read_bytes()
     found = {}
 
     def walk(off, end):
@@ -199,7 +200,7 @@ def read_strings(folder, plugin):
         lower = name.lower()
         if not lower.startswith(base):
             continue
-        blob = open(os.path.join(folder, "Strings", name), "rb").read()
+        blob = pathlib.Path(folder, "Strings", name).read_bytes()
         count = struct.unpack_from("<I", blob, 0)[0]
         start = 8 + count * 8
         for i in range(count):

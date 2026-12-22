@@ -8,49 +8,18 @@ the game draws a plain beam mesh out to the projectile's full range (Calia's bea
 and a lightning-type one looked like lightning.
 
 Usage: python3 tools/make_beam_nif.py "<Skyrim Special Edition Data folder with Skyrim - Meshes0/1.bsa>"
-Needs the lz4 command line tool (Skyrim SE archives are LZ4 compressed).
+Needs the lz4 Python package, like tools/bsa_extract.py (Skyrim SE archives are LZ4 compressed).
 """
 import os
 import struct
-import subprocess
 import sys
 
-SOURCE = "meshes\\magic\\absorbbeam01.nif"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bsa_extract  # noqa: E402
+
+SOURCE = "meshes/magic/absorbbeam01.nif"
 ARCHIVES = ["Skyrim - Meshes0.bsa", "Skyrim - Meshes1.bsa"]
 GRADIENTS = {b"textures\\effects\\gradients\\GradIllusionDarkThin01.dds": b"textures\\effects\\gradients\\GradLightBeam.dds"}
-
-
-def read_bsa_file(path, wanted):
-    data = open(path, "rb").read()
-    magic, version, offset, flags, folders, files, folder_names, file_names, _ = struct.unpack_from("<4sIIIIIIII", data, 0)
-    if magic != b"BSA\0" or version != 105:
-        sys.exit(f"{path}: not a Skyrim SE archive")
-    counts, p = [], offset
-    for _ in range(folders):
-        counts.append(struct.unpack_from("<QIIQ", data, p)[1])
-        p += 24
-    records = []
-    for count in counts:
-        length = data[p]
-        folder = data[p + 1:p + length].rstrip(b"\0").decode()
-        p += length + 1
-        for _ in range(count):
-            _, size, at = struct.unpack_from("<QII", data, p)
-            records.append((folder, size, at))
-            p += 16
-    names = data[p:p + file_names].split(b"\0")
-    for (folder, size, at), name in zip(records, names):
-        if f"{folder}\\{name.decode()}".lower() != wanted:
-            continue
-        compressed = bool(flags & 4) ^ bool(size & 0x40000000)
-        size &= 0x3FFFFFFF
-        blob = data[at:at + size]
-        if flags & 0x100:  # file names embedded before the data
-            blob = blob[1 + blob[0]:]
-        if compressed:
-            blob = subprocess.run(["lz4", "-d", "-c"], input=blob[4:], capture_output=True, check=True).stdout
-        return blob
-    return None
 
 
 def recolor(nif):
@@ -97,14 +66,15 @@ def main():
     data = sys.argv[1] if len(sys.argv) > 1 else "."
     nif = None
     for archive in ARCHIVES:
-        nif = read_bsa_file(os.path.join(data, archive), SOURCE)
+        nif = next((blob for _, blob in bsa_extract.entries(os.path.join(data, archive), SOURCE)), None)
         if nif:
             break
     if not nif:
         sys.exit(f"{SOURCE} not found in {', '.join(ARCHIVES)}")
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mod", "meshes", "EnderalAllTogether", "HealBeam.nif")
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    open(out, "wb").write(recolor(nif))
+    with open(out, "wb") as f:
+        f.write(recolor(nif))
     print(f"wrote {os.path.normpath(out)}")
 
 

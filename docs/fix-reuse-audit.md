@@ -35,16 +35,12 @@ already waits for the Book Menu to close). **Nothing left.**
 
 Skyrim Together replays an activation on the other games with the user's copy as the activator; a script that then
 acts on `Game.GetPlayer()` hits whoever is local there. Fixed in the critter jars, Ryneus' dog, the skull sphere,
-the gambling table, the house board and the chairs.
+the gambling table, the house board, the chairs, the FS dismantling bench, Ketaron's theft, MQ07a's riddle chain and
+NQ_G_07's letter. Still open:
 
 | Script | What goes wrong on the partner's game | Fix |
 |---|---|---|
-| `_00E_FS_Dismantle_Workbench` | dismantles the *partner's* equipped weapons | guard |
-| `_00E_MQ11c_KetaronStealScript` | takes the item from the partner too | guard |
 | `_00E_Phasmalist_Soul` (FS_NQ09) | the soul is counted on every game | guard + shared count |
-| `_00E_PlaceableGrammophonPlay` | the volume message box pops up on the partner's screen | guard |
-| `_00E_LiftPlayerHookScript` | partner's controls locked when someone else uses the lift | guard |
-| `_00E_MQ07a_RiddleChain` | partner AI-driven when someone else pulls the chain | guard |
 | `_00E_FS_NQ06_PuzzleLeverScript`, `_00E_SecretPressurePlates` | the riddle global moves on every game; with globals shared it can count twice | check, then guard the counter only (the lever has to animate everywhere) |
 | `_00E_MQ08AltarScript` | removes the sigil stone from the partner (only one exists) and shakes their camera | low |
 | `_00E_MQ04_LeverBlockSC`, `_00E_MQ07a_SC5_ButtonSC`, `_00E_MQ11a_LeverSC`, `_00E_WishingWell_FailsaveSC`, `_00E_FS_NQR05_FatherDeathSC` | "doesn't budge"-style messages shown to the partner | cosmetic |

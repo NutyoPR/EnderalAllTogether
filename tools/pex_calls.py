@@ -7,72 +7,35 @@ can't be told apart by script (the object's type isn't in the instruction): pick
 """
 import collections
 import os
-import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pex_stubs  # noqa: E402
+import pex_dis  # noqa: E402
+
+
+def text(v):
+    """An argument as the listing shows it: variables as @name."""
+    if v.kind == "id":
+        return "@" + v.value
+    if v.kind == "float":
+        return repr(round(v.value, 6))
+    if v.kind == "bool":
+        return "True" if v.value else "False"
+    return repr(v)
 
 
 def calls(data, target):
-    r = pex_stubs.Reader(data)
-    strings, _ = pex_stubs.read_header(r)
-    s = lambda: strings[r.take("H")]
-
-    def var():
-        t = r.take("B")
-        if t == 1:
-            return "@" + strings[r.take("H")]
-        if t == 2:
-            return '"' + strings[r.take("H")] + '"'
-        if t == 3:
-            return str(r.take("i"))
-        if t == 4:
-            return repr(round(r.take("f"), 6))
-        if t == 5:
-            return "True" if r.take("B") else "False"
-        return "None"
-
+    """(script for a global call or None, [argument text]) for every call to target, in every function."""
     out = []
-
-    def function():
-        s(); r.take("H"); r.take("I"); r.take("B")
-        for _ in range(r.take("H")):
-            r.take("HH")
-        for _ in range(r.take("H")):
-            r.take("HH")
-        for _ in range(r.take("H")):
-            op = r.take("B")
-            fixed = [var() for _ in range(pex_stubs.FIXED_ARGS[op])]
-            extra = []
-            if op in pex_stubs.VARARGS:
-                n = int(var())
-                extra = [var() for _ in range(n)]
-            if op == 23 and fixed[0].lower() == "@" + target.lower():  # callmethod name, self, result
-                out.append((None, extra))
-            elif op == 25 and fixed[1].lower() == "@" + target.lower():  # callstatic class, name, result
-                out.append((fixed[0][1:].lower(), extra))
-            elif op == 24 and fixed[0].lower() == "@" + target.lower():  # callparent name, result
-                out.append((None, extra))
-
-    for _ in range(r.take("H")):
-        s(); r.take("I"); s(); r.take("H"); r.take("I"); r.take("H")
-        for _ in range(r.take("H")):
-            r.take("HHI"); var()
-        for _ in range(r.take("H")):
-            s(); s(); r.take("H"); r.take("I")
-            f = r.take("B")
-            if f & 4:
-                r.take("H")
-            else:
-                if f & 1:
-                    function()
-                if f & 2:
-                    function()
-        for _ in range(r.take("H")):
-            s()
-            for _ in range(r.take("H")):
-                s(); function()
+    name = target.lower()
+    for script in pex_dis.parse(data):
+        for f in script.all_functions:
+            for op, fixed, extra in f.code:
+                args = [text(v) for v in extra]
+                if op in ("callmethod", "callparent") and fixed[0].kind == "id" and fixed[0].value.lower() == name:
+                    out.append((None, args))
+                elif op == "callstatic" and fixed[1].kind == "id" and fixed[1].value.lower() == name:
+                    out.append((fixed[0].value.lower(), args))
     return out
 
 
@@ -84,7 +47,8 @@ def main():
         if not f.endswith(".pex"):
             continue
         try:
-            found = calls(open(os.path.join(src, f), "rb").read(), fn)
+            with open(os.path.join(src, f), "rb") as data:
+                found = calls(data.read(), fn)
         except Exception as e:  # noqa: BLE001
             print(f"{f}: {e}", file=sys.stderr)
             continue

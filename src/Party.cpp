@@ -2,8 +2,8 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <map>
 #include <mutex>
@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "Forms.h"
 #include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
@@ -36,8 +37,8 @@ namespace EAT::Party
         std::map<std::uint32_t, std::int64_t> g_slowTimeBy;  // main thread: player -> when their slowdown ends at the latest
         std::atomic<bool>                     g_slowedByParty{ false };  // !g_slowTimeBy.empty(), readable from script threads
         std::atomic<bool>                     g_slowingParty{ false };   // this player's own Eye of the Storm runs
-        constexpr std::int64_t kSlowTimeGraceMs = 3000;
-        constexpr std::int64_t kMaxSlowTimeMs = 60000;
+        constexpr std::int64_t                kSlowTimeGraceMs = 3000;
+        constexpr std::int64_t                kMaxSlowTimeMs = 60000;
 
         // A partner's Eldritch Blood, waiting until this game can apply it: the victim (and its target) loaded with 3D,
         // alive, the victim with a full AI process. Otherwise a game that runs the NPC's AI only once its player
@@ -58,7 +59,7 @@ namespace EAT::Party
         // Skyrim Together turns kill moves off (the KillMove global) once, when it connects. The global is saved, so a save
         // loaded in a party brings its own value back (1): kill moves played again and broke the other games' copies.
         constexpr RE::FormID kKillMoveGlobal = 0x00100F19;
-        bool g_loggedKillMove = false;  // main thread: logged once per loaded game
+        bool                 g_loggedKillMove = false;  // main thread: logged once per loaded game
 
         // A partner's travel this player follows (ShareTravel on their game): moved here, from the plugin, as soon as this
         // player is free (not in a menu, a conversation, furniture or on a horse), so both games load the destination at
@@ -67,13 +68,13 @@ namespace EAT::Party
         // one still waiting. Main thread.
         struct Arrival
         {
-            RE::FormID    marker = 0;
-            RE::FormID    cell = 0;   // interior cell (exterior cells are found from the worldspace and position)
-            RE::FormID    world = 0;  // 0: interior
-            RE::NiPoint3  position;
-            float         angleZ = 0.0f;
-            bool          hasPlace = false;
-            std::int64_t  untilMs = 0;  // still busy then: this player stays
+            RE::FormID   marker = 0;
+            RE::FormID   cell = 0;   // interior cell (exterior cells are found from the worldspace and position)
+            RE::FormID   world = 0;  // 0: interior
+            RE::NiPoint3 position;
+            float        angleZ = 0.0f;
+            bool         hasPlace = false;
+            std::int64_t untilMs = 0;  // still busy then: this player stays
         };
         std::optional<Arrival> g_arrival;
         constexpr std::int64_t kArriveWaitMs = 30000;
@@ -89,16 +90,6 @@ namespace EAT::Party
         {
             g_quietUntil = NowMs() + 5000;
             Papyrus::Call(a_function, RE::MakeFunctionArguments());
-        }
-
-        // Other players as this game shows them: Skyrim Together spawns them with a temporary reference and a temporary
-        // base NPC built from their appearance (form IDs 0xFF......). NPCs from the game files never have both.
-        bool IsOtherPlayer(RE::Actor* a_actor)
-        {
-            if (!a_actor || a_actor->IsPlayerRef() || (a_actor->GetFormID() >> 24) != 0xFF)
-                return false;
-            const auto base = a_actor->GetActorBase();
-            return base && (base->GetFormID() >> 24) == 0xFF;
         }
 
         // Puts the other players' characters on this game back into their normal animation state. The leader's Myrad
@@ -149,7 +140,7 @@ namespace EAT::Party
             auto until = g_quietUntil.load();
             if (now < until || !g_quietUntil.compare_exchange_strong(until, now + 2000))
                 return;
-            Net::Queue("X|release");
+            Net::Queue(std::format("{}release", Msg::kRelease));
         }
 
         // T|<marker>|<cell>|<worldspace>|<x>|<y>|<z>|<angle z>: the marker for the games that have it loaded, the place for
@@ -158,12 +149,12 @@ namespace EAT::Party
         {
             if (!a_destination || !Net::HasPeersSnapshot())  // alone: nobody to follow
                 return;
-            const auto cell = a_destination->GetParentCell();
-            const auto world = a_destination->GetWorldspace();
+            const auto  cell = a_destination->GetParentCell();
+            const auto  world = a_destination->GetWorldspace();
             const auto& pos = a_destination->GetPosition();
             SKSE::log::info("travelled to {:X} (cell {:X}, worldspace {:X}): the party follows", a_destination->GetFormID(),
                 cell ? cell->GetFormID() : 0, world ? world->GetFormID() : 0);
-            Net::Queue(std::format("T|{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", a_destination->GetFormID(), cell ? cell->GetFormID() : 0,
+            Net::Queue(std::format("{}{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", Msg::kTravel, a_destination->GetFormID(), cell ? cell->GetFormID() : 0,
                 world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
         }
 
@@ -174,7 +165,7 @@ namespace EAT::Party
             if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot() || a_step.empty())
                 return;
             SKSE::log::info("scene step {}: the party runs it too", a_step.c_str());
-            Net::Queue(std::format("P|{}", a_step.c_str()));
+            Net::Queue(std::format("{}{}", Msg::kSceneStep, a_step.c_str()));
         }
 
         // True the first time a scene step is claimed on this game since it loaded: the step from the leader and this
@@ -188,7 +179,7 @@ namespace EAT::Party
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
         void ShareMountReset(RE::StaticFunctionTag*)
         {
-            Net::Queue("W|mount");
+            Net::Queue(std::format("{}mount", Msg::kMountReset));
         }
 
         // Eye of the Storm on this game: every other game slows down (or speeds up again) with it.
@@ -196,9 +187,9 @@ namespace EAT::Party
         {
             g_slowingParty = a_start;
             if (a_start)
-                Net::Queue(std::format("E|1|{}", static_cast<std::int64_t>((std::clamp)(a_seconds, 0.0f, 60.0f) * 1000.0f)));
+                Net::Queue(std::format("{}1|{}", Msg::kSlowTime, static_cast<std::int64_t>((std::clamp)(a_seconds, 0.0f, 60.0f) * 1000.0f)));
             else
-                Net::Queue("E|0");
+                Net::Queue(std::format("{}0", Msg::kSlowTime));
         }
 
         // True while a partner's Eye of the Storm slows this game (the talent's own end mustn't speed it up then).
@@ -222,13 +213,13 @@ namespace EAT::Party
         // actors from the game files: a spawned NPC's temporary form ID differs between games.
         void ShareFrenzy(RE::StaticFunctionTag*, RE::Actor* a_victim, RE::Actor* a_target, float a_damageMult, std::int32_t a_seconds)
         {
-            if (!a_victim || (a_victim->GetFormID() >> 24) == 0xFF) {
+            if (!a_victim || IsTemporary(a_victim->GetFormID())) {
                 if (a_victim)
                     SKSE::log::info("Eldritch Blood on {:X}: spawned NPC, not shared", a_victim->GetFormID());
                 return;
             }
-            const RE::FormID target = a_target && (a_target->GetFormID() >> 24) != 0xFF ? a_target->GetFormID() : 0;
-            Net::Queue(std::format("B|{:X}|{:X}|{}|{}", a_victim->GetFormID(), target, a_damageMult, a_seconds));
+            const RE::FormID target = a_target && !IsTemporary(a_target->GetFormID()) ? a_target->GetFormID() : 0;
+            Net::Queue(std::format("{}{:X}|{:X}|{}|{}", Msg::kFrenzy, a_victim->GetFormID(), target, a_damageMult, a_seconds));
         }
 
         bool ReadyForFrenzy(RE::Actor* a_actor, bool a_needsProcess)
@@ -254,8 +245,7 @@ namespace EAT::Party
                     return false;
                 const auto seconds = static_cast<std::int32_t>((a_frenzy.endMs - now + 999) / 1000);
                 SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, a_frenzy.target, seconds);
-                Papyrus::Call("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target),
-                                                    static_cast<float>(a_frenzy.mult), static_cast<std::int32_t>(seconds)));
+                Papyrus::Call("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target), static_cast<float>(a_frenzy.mult), static_cast<std::int32_t>(seconds)));
                 return true;
             });
         }
@@ -356,11 +346,12 @@ namespace EAT::Party
                 "StatsMenu", "InventoryMenu", "MessageBoxMenu", "ContainerMenu", "FavoritesMenu", "Tutorial Menu", "Console", "BarterMenu",
                 "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu",
                 "STR Party Dialogue Menu" };
+
             const auto state = player->AsActorState();
             const bool busy = ui->GameIsPaused() ||
-                              std::ranges::any_of(kBusyMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); }) ||
-                              player->IsOnMount() || (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) ||
-                              player->IsDead() || (state && state->IsBleedingOut());  // down: follow once back up
+                std::ranges::any_of(kBusyMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); }) ||
+                player->IsOnMount() || (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) ||
+                player->IsDead() || (state && state->IsBleedingOut());  // down: follow once back up
             if (busy) {
                 if (NowMs() > g_arrival->untilMs) {
                     SKSE::log::info("partner's travel to {:X}: still in a menu, a conversation, furniture, on a horse or down after 30 s, staying",
@@ -414,14 +405,14 @@ namespace EAT::Party
         // B|victim|target|mult|seconds: a partner's Eldritch Blood.
         void ReceiveFrenzy(const std::string& a_message)
         {
-            const auto parts = Split(std::string_view(a_message).substr(2), '|');
+            const auto   parts = Split(Msg::Body(a_message, Msg::kFrenzy), '|');
             RE::FormID   victimId = 0, targetId = 0;
             float        mult = 0.0f;
             std::int32_t seconds = 0;
             if (parts.size() != 4 || !ParseNumber(parts[0], victimId, 16) || !ParseNumber(parts[1], targetId, 16) ||
                 !ParseNumber(parts[2], mult) || mult < 0.0f || !ParseNumber(parts[3], seconds))
                 return;
-            if (seconds <= 0 || !victimId || (victimId >> 24) == 0xFF)  // the victim needn't be in memory here yet
+            if (seconds <= 0 || !victimId || IsTemporary(victimId))  // the victim needn't be in memory here yet
                 return;
             std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
             g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
@@ -429,11 +420,10 @@ namespace EAT::Party
         }
 
         // E|1|ms: a partner's Eye of the Storm started.
-        void ReceiveSlowTimeStart(std::uint32_t a_sender, const std::string& a_message)
+        void ReceiveSlowTimeStart(std::uint32_t a_sender, std::string_view a_ms)
         {
             std::int64_t ms = 0;
-            const auto   text = std::string_view(a_message).substr(4);
-            if (!ParseNumber(text, ms))
+            if (!ParseNumber(a_ms, ms))
                 return;
             // Only a backstop for a lost end message: the talent's own timer runs in slowed time, so its real length can be
             // several times ms. The caster leaving the party ends it too (OnPeerLeft).
@@ -457,15 +447,15 @@ namespace EAT::Party
         // T|marker, or T|marker|cell|worldspace|x|y|z|angle z: a partner travelled (ShareTravel).
         void ReceiveTravel(const std::string& a_message)
         {
-            const auto parts = Split(std::string_view(a_message).substr(2), '|');
+            const auto parts = Split(Msg::Body(a_message, Msg::kTravel), '|');
             const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
             const auto number = [](std::string_view a_text, float& a_out) { return ParseNumber(a_text, a_out); };
-            Arrival arrival;
+            Arrival    arrival;
             if ((parts.size() != 1 && parts.size() != 7) || !hex(parts[0], arrival.marker))
                 return;
             arrival.hasPlace = parts.size() == 7 && hex(parts[1], arrival.cell) && hex(parts[2], arrival.world) &&
-                               number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
-                               number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
+                number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
+                number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
             // Not while a scene or meditation holds this player (controls off): being pulled out would break it.
             if (const auto controls = RE::ControlMap::GetSingleton();
                 controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
@@ -539,23 +529,25 @@ namespace EAT::Party
 
     void Apply(std::uint32_t a_sender, const std::string& a_message)
     {
-        if (a_message.starts_with("B|")) {
+        if (a_message.starts_with(Msg::kFrenzy)) {
             ReceiveFrenzy(a_message);
-        } else if (a_message.starts_with("E|1|")) {
-            ReceiveSlowTimeStart(a_sender, a_message);
-        } else if (a_message == "E|0") {
-            ReceiveSlowTimeEnd(a_sender);
-        } else if (a_message == "W|mount") {
+        } else if (a_message.starts_with(Msg::kSlowTime)) {
+            const auto body = Msg::Body(a_message, Msg::kSlowTime);
+            if (body.starts_with("1|"))
+                ReceiveSlowTimeStart(a_sender, body.substr(2));
+            else if (body == "0")
+                ReceiveSlowTimeEnd(a_sender);
+        } else if (a_message.starts_with(Msg::kMountReset)) {
             SKSE::log::info("partner's Myrad flight ended: resetting their animation here");
             ScheduleMountResets();
-        } else if (a_message == "X|release") {
+        } else if (a_message.starts_with(Msg::kRelease)) {
             SKSE::log::info("partner released from a scene: releasing here too");
             RunRelease("Release");
-        } else if (a_message.starts_with("T|")) {
+        } else if (a_message.starts_with(Msg::kTravel)) {
             ReceiveTravel(a_message);
-        } else if (a_message.starts_with("P|") && a_message.size() > 2) {  // not "S|": that's GlobalSync's set value
-            SKSE::log::info("partner's scene step {}: running it here", a_message.substr(2));
-            Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(a_message.substr(2))));
+        } else if (const auto step = Msg::Body(a_message, Msg::kSceneStep); a_message.starts_with(Msg::kSceneStep) && !step.empty()) {
+            SKSE::log::info("partner's scene step {}: running it here", step);
+            Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(std::string(step))));
         }
     }
 

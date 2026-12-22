@@ -8,9 +8,9 @@
 #include <unordered_map>
 #include <vector>
 
+#include "LineScripts.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
-#include "LineScripts.h"
 #include "Parse.h"
 #include "Party.h"
 #include "SceneLog.h"
@@ -35,15 +35,15 @@ namespace EAT::GlobalSync
             float            last;  // the value we last saw or set; a difference means a change on this machine
         };
 
-        std::vector<Tracked>                    g_tracked;
+        std::vector<Tracked>                         g_tracked;
         std::unordered_map<std::string, std::size_t> g_byName;  // lower-case name -> index
-        bool                                    g_inGame = false;
+        bool                                         g_inGame = false;
 
         // AwaitState: until when this game's own changes wait at most, and when the leader's last state chunk came.
-        constexpr auto                          kAwaitAtMost = std::chrono::seconds(10);
-        constexpr auto                          kStateQuiet = std::chrono::seconds(2);
-        std::chrono::steady_clock::time_point   g_awaitUntil{};
-        std::chrono::steady_clock::time_point   g_lastStateChunk{};
+        constexpr auto                        kAwaitAtMost = std::chrono::seconds(10);
+        constexpr auto                        kStateQuiet = std::chrono::seconds(2);
+        std::chrono::steady_clock::time_point g_awaitUntil{};
+        std::chrono::steady_clock::time_point g_lastStateChunk{};
 
         // True while this game's changes wait for the leader's state.
         bool Awaiting()
@@ -58,7 +58,7 @@ namespace EAT::GlobalSync
                 SKSE::log::info("party state in: sending this game's changes again");
             else
                 SKSE::log::info("no party state after {}s: sending this game's changes again",
-                                std::chrono::duration_cast<std::chrono::seconds>(kAwaitAtMost).count());
+                    std::chrono::duration_cast<std::chrono::seconds>(kAwaitAtMost).count());
             g_awaitUntil = {};
             return false;
         }
@@ -162,13 +162,13 @@ namespace EAT::GlobalSync
             switch (t.entry->mode) {
             case SyncMode::kRelationship:
             case SyncMode::kCounter:
-                Net::Queue(std::format("A|{}|{}", t.entry->name, value - t.last));
+                Net::Queue(std::format("{}{}|{}", Msg::kAddGlobal, t.entry->name, value - t.last));
                 break;
             case SyncMode::kSet:
-                Net::Queue(std::format("S|{}|{}", t.entry->name, value));
+                Net::Queue(std::format("{}{}|{}", Msg::kSetGlobal, t.entry->name, value));
                 break;
             case SyncMode::kMax:
-                Net::Queue(std::format("M|{}|{}", t.entry->name, value));
+                Net::Queue(std::format("{}{}|{}", Msg::kMaxGlobal, t.entry->name, value));
                 break;
             }
             t.last = value;
@@ -181,7 +181,7 @@ namespace EAT::GlobalSync
             return;
         Poll();  // send our own pending changes first, so applying this one doesn't swallow them
 
-        const char kind = a_message[0];
+        const char             kind = a_message[0];
         const std::string_view body = std::string_view(a_message).substr(2);
 
         if (kind == 'N') {  // part of the leader's state
@@ -226,16 +226,9 @@ namespace EAT::GlobalSync
     {
         if (!g_inGame)
             return;
-        std::string chunk = "N|";
-        for (const auto& t : g_tracked) {
-            auto item = std::format("{}={};", t.entry->name, t.global->value);
-            if (chunk.size() + item.size() > Net::kMaxMessage) {
-                Net::Queue(std::move(chunk), a_to, true);
-                chunk = "N|";
-            }
-            chunk += item;
-        }
-        if (chunk.size() > 2)
-            Net::Queue(std::move(chunk), a_to, true);
+        Net::Chunker chunks(Msg::kGlobals, a_to);
+        for (const auto& t : g_tracked)
+            chunks.Add(std::format("{}={};", t.entry->name, t.global->value));
+        chunks.Flush();
     }
 }

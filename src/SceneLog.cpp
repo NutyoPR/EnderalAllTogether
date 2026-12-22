@@ -41,8 +41,8 @@ namespace EAT::SceneLog
         // EnablePlayerControls after a Wait). What is still taken from the player after this long, they left behind.
         constexpr auto kLeftoverDelay = std::chrono::seconds(8);
 
-        std::mutex          g_lock;
-        clock::time_point   g_checkAt{};  // zero: no check pending
+        std::mutex                     g_lock;
+        clock::time_point              g_checkAt{};  // zero: no check pending
         RE::FormID                     g_lastScene = 0;  // the last scene that had the player
         RE::FormID                     g_polledScene = 0;  // main thread: the player's scene at the last Tick
         std::unordered_set<RE::FormID> g_playerScenes;   // scenes that began with the player and haven't ended
@@ -136,7 +136,7 @@ namespace EAT::SceneLog
                     SKSE::log::info("scene {:X} begins ({}, {}{})", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "");
                 else
                     SKSE::log::info("scene {:X} ends ({}, {}{}){}", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "",
-                                    locks.empty() ? "" : "; player: " + locks);
+                        locks.empty() ? "" : "; player: " + locks);
                 return RE::BSEventNotifyControl::kContinue;
             }
         };
@@ -214,7 +214,7 @@ namespace EAT::SceneLog
         }
         if (const auto locks = Locks(); !locks.empty())
             SKSE::log::warn("player still has {} {}s after the last scene with them ended (scene {:X}, {})", locks,
-                            std::chrono::duration_cast<std::chrono::seconds>(kLeftoverDelay).count(), scene, Role());
+                std::chrono::duration_cast<std::chrono::seconds>(kLeftoverDelay).count(), scene, Role());
     }
 
     void OnGameUnloaded()

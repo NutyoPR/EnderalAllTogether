@@ -20,12 +20,15 @@
 // Skyrim Together's rules (always together, one leader) nothing else is needed to stay in step.
 #include <atomic>
 #include <chrono>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "GlobalSync.h"
 #include "Keys.h"
 #include "LineScripts.h"
+#include "Msg.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
 #include "Papyrus.h"
@@ -68,34 +71,46 @@ namespace
         EAT::ObjectiveSync::QueueSnapshot(a_to);
     }
 
-    // Main thread: a message from another player.
+    // Main thread: a message from another player, handed to the module that owns its prefix (Msg.h).
     void Dispatch(std::uint32_t a_sender, const std::string& a_message)
     {
-        if (!EAT::GlobalSync::InGame())
+        using namespace EAT;
+        if (!GlobalSync::InGame())
             return;
-        if (a_message == "R") {  // someone just loaded or joined and asks for the party's state
-            if (EAT::Net::IsReference())
+        if (a_message == Msg::kAskState) {
+            if (Net::IsReference())
                 SendState(a_sender);
-        } else if (a_message.starts_with("X|") || a_message.starts_with("T|") || a_message.starts_with("W|") ||
-                   a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("P|")) {
-            EAT::Party::Apply(a_sender, a_message);
-        } else if (a_message.starts_with("V|")) {
-            EAT::Voice::Apply(a_message);
-        } else if (a_message.starts_with("L|")) {
-            EAT::LineScripts::Apply(a_message);
-        } else if (a_message.starts_with("O|") || a_message.starts_with("ON|")) {
-            EAT::ObjectiveSync::Apply(a_message);
-        } else if (a_message.starts_with("K|") || a_message.starts_with("KC|") || a_message.starts_with("KN|")) {
-            EAT::SharedValues::Apply(a_sender, a_message);
-        } else {
-            EAT::GlobalSync::Apply(a_sender, a_message);
+            return;
         }
+        using Apply = void (*)(std::uint32_t, const std::string&);
+        static constexpr std::pair<std::string_view, Apply> kRoutes[] = {
+            { Msg::kRelease, Party::Apply },
+            { Msg::kTravel, Party::Apply },
+            { Msg::kMountReset, Party::Apply },
+            { Msg::kSlowTime, Party::Apply },
+            { Msg::kFrenzy, Party::Apply },
+            { Msg::kSceneStep, Party::Apply },
+            { Msg::kVoice, [](std::uint32_t, const std::string& a_text) { Voice::Apply(a_text); } },
+            { Msg::kLineScript, [](std::uint32_t, const std::string& a_text) { LineScripts::Apply(a_text); } },
+            { Msg::kObjective, [](std::uint32_t, const std::string& a_text) { ObjectiveSync::Apply(a_text); } },
+            { Msg::kObjectives, [](std::uint32_t, const std::string& a_text) { ObjectiveSync::Apply(a_text); } },
+            { Msg::kValue, SharedValues::Apply },
+            { Msg::kCount, SharedValues::Apply },
+            { Msg::kValues, SharedValues::Apply },
+            { Msg::kAddGlobal, GlobalSync::Apply },
+            { Msg::kSetGlobal, GlobalSync::Apply },
+            { Msg::kMaxGlobal, GlobalSync::Apply },
+            { Msg::kGlobals, GlobalSync::Apply },
+        };
+        for (const auto& [prefix, apply] : kRoutes)
+            if (a_message.starts_with(prefix))
+                return apply(a_sender, a_message);
     }
 
     void AskForState(const char* a_why)
     {
         SKSE::log::info("{}: asking the leader for the party's state", a_why);
-        EAT::Net::Queue("R");
+        EAT::Net::Queue(std::string(EAT::Msg::kAskState));
         EAT::GlobalSync::AwaitState();
     }
 

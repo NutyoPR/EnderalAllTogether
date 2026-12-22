@@ -152,7 +152,7 @@ namespace EAT::Net
         if (a_to == 0 && !g_peersSnapshot && a_message != "R")
             return;
         std::scoped_lock l(g_lock);
-        auto& queue = a_bulk ? g_bulk : g_urgent;
+        auto&            queue = a_bulk ? g_bulk : g_urgent;
         if (a_message == "R")  // one pending state request is enough
             for (const auto& queued : queue)
                 if (queued.bytes == "R" && queued.peer == a_to)
@@ -222,7 +222,7 @@ namespace EAT::Net
             if (const auto now = std::chrono::steady_clock::now(); now - lastLogged > std::chrono::minutes(1)) {
                 lastLogged = now;
                 SKSE::log::info("message not sent ({}): {}", result == SkyrimTogether::SendResult::kNotConnected ? "not connected" : "not in a party",
-                                packet.substr(0, 40));
+                    packet.substr(0, 40));
             }
         }
     }
@@ -234,7 +234,7 @@ namespace EAT::Net
 
     bool HasPeers()
     {
-        const bool inParty = InParty();
+        const bool       inParty = InParty();
         std::scoped_lock l(g_lock);
         if (!inParty) {
             g_peers.clear();  // left the party: forget its members (rejoining reports them again)

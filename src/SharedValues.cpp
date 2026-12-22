@@ -79,7 +79,7 @@ namespace EAT::SharedValues
                 std::scoped_lock l(g_lock);
                 g_values[a_key] = a_value;
             }
-            Net::Queue(std::format("K|{}|{}", a_key, a_value));
+            Net::Queue(std::format("{}{}|{}", Msg::kValue, a_key, a_value));
         }
 
         // ---- Papyrus (EnderalAllTogether.psc) ----
@@ -110,7 +110,7 @@ namespace EAT::SharedValues
                 if (a_delta == 0)
                     return value;
             }
-            Net::Queue(std::format("KC|{}|{}", key, a_delta));
+            Net::Queue(std::format("{}{}|{}", Msg::kCount, key, a_delta));
             return value;
         }
 
@@ -119,10 +119,10 @@ namespace EAT::SharedValues
         std::int32_t ClaimCountDelta(RE::StaticFunctionTag*, RE::BSFixedString a_count, RE::BSFixedString a_applied)
         {
             std::scoped_lock l(g_lock);
-            const auto   it = g_values.find(a_count.c_str());
-            const auto   count = it == g_values.end() ? 0 : it->second;
-            auto&        applied = g_local[a_applied.c_str()];
-            const auto   delta = count - applied;
+            const auto       it = g_values.find(a_count.c_str());
+            const auto       count = it == g_values.end() ? 0 : it->second;
+            auto&            applied = g_local[a_applied.c_str()];
+            const auto       delta = count - applied;
             if (delta <= 0)
                 return 0;
             applied = count;
@@ -132,7 +132,7 @@ namespace EAT::SharedValues
         std::int32_t GetSharedValue(RE::StaticFunctionTag*, RE::BSFixedString a_key, std::int32_t a_default)
         {
             std::scoped_lock l(g_lock);
-            const auto it = g_values.find(a_key.c_str());
+            const auto       it = g_values.find(a_key.c_str());
             return it == g_values.end() ? a_default : it->second;
         }
 
@@ -250,8 +250,8 @@ namespace EAT::SharedValues
             std::int32_t      old = 0;
             {
                 std::scoped_lock l(g_lock);
-                const auto it = g_values.find(key);
-                const bool known = it != g_values.end();
+                const auto       it = g_values.find(key);
+                const bool       known = it != g_values.end();
                 old = known ? it->second : 0;
                 if (known && (old == value || (IsCount(key) && value < old)))
                     return;
@@ -285,10 +285,10 @@ namespace EAT::SharedValues
     void Apply(std::uint32_t a_sender, const std::string& a_message)
     {
         // K|key|value  or  KN|key=value;key=value  or  KC|count:key|difference
-        if (a_message.starts_with("KC|")) {
-            const std::string_view body = std::string_view(a_message).substr(3);
-            const auto             bar = body.find('|');
-            std::int32_t           delta = 0;
+        if (a_message.starts_with(Msg::kCount)) {
+            const auto   body = Msg::Body(a_message, Msg::kCount);
+            const auto   bar = body.find('|');
+            std::int32_t delta = 0;
             if (bar == std::string_view::npos || !IsCount(body.substr(0, bar)) || bar > kMaxKeyLength)
                 return;
             const auto text = body.substr(bar + 1);
@@ -302,13 +302,13 @@ namespace EAT::SharedValues
             }
             SKSE::log::info("shared counter {} {:+} from {} -> {}", key, delta, a_sender, value);
             Announce(key, value);
-        } else if (a_message.starts_with("K|")) {
-            const std::string_view body = std::string_view(a_message).substr(2);
-            const auto             bar = body.find('|');
+        } else if (a_message.starts_with(Msg::kValue)) {
+            const auto body = Msg::Body(a_message, Msg::kValue);
+            const auto bar = body.find('|');
             if (bar != std::string_view::npos)
                 Store(a_sender, body.substr(0, bar), body.substr(bar + 1), false);
-        } else if (a_message.starts_with("KN|")) {
-            for (const auto item : Split(std::string_view(a_message).substr(3), ';')) {
+        } else if (a_message.starts_with(Msg::kValues)) {
+            for (const auto item : Split(Msg::Body(a_message, Msg::kValues), ';')) {
                 if (const auto eq = item.find('='); eq != std::string_view::npos)
                     Store(a_sender, item.substr(0, eq), item.substr(eq + 1), true);
             }
@@ -318,19 +318,11 @@ namespace EAT::SharedValues
     void QueueSnapshot(std::uint32_t a_to)
     {
         std::scoped_lock l(g_lock);
-        std::string chunk = "KN|";
-        for (const auto& [key, value] : g_values) {
-            if (IsTransient(key))
-                continue;
-            auto item = std::format("{}={};", key, value);
-            if (chunk.size() + item.size() > Net::kMaxMessage) {
-                Net::Queue(std::move(chunk), a_to, true);
-                chunk = "KN|";
-            }
-            chunk += item;
-        }
-        if (chunk.size() > 3)
-            Net::Queue(std::move(chunk), a_to, true);
+        Net::Chunker     chunks(Msg::kValues, a_to);
+        for (const auto& [key, value] : g_values)
+            if (!IsTransient(key))
+                chunks.Add(std::format("{}={};", key, value));
+        chunks.Flush();
     }
 
     void Tick()

@@ -105,9 +105,10 @@ namespace EAT::LineScripts
                 if (!a_event || !Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot())
                     return RE::BSEventNotifyControl::kContinue;
                 const auto speaker = a_event->speakerRef.get();
-                // Scene lines run in every game's own copy of the scene: never sent (nor a line without a topic).
+                // Scene lines run in every game's own copy of the scene: never sent (nor a line without a topic, nor a
+                // spawned speaker, whose ID means another ref on the other games).
                 const auto info = RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID);
-                if (!speaker || !info || !info->parentTopic || IsSceneLine(info))
+                if (!speaker || IsTemporary(speaker->GetFormID()) || !info || !info->parentTopic || IsSceneLine(info))
                     return RE::BSEventNotifyControl::kContinue;
 
                 const Line line{ speaker->GetFormID(), a_event->topicInfoFormID, a_event->type.get() == RE::TESTopicInfoEvent::TopicInfoEventType::kTopicBegin, clock::now() };
@@ -153,12 +154,13 @@ namespace EAT::LineScripts
     void Apply(const std::string& a_message)
     {
         // L|b|speaker|info or L|e|speaker|info
-        if (a_message.size() < 5 || (a_message[2] != 'b' && a_message[2] != 'e') || a_message[3] != '|')
+        const auto text = Msg::Body(a_message, Msg::kLineScript);
+        if (text.size() < 2 || (text[0] != 'b' && text[0] != 'e') || text[1] != '|')
             return;
-        const auto body = std::string_view(a_message).substr(4);
+        const auto body = text.substr(2);
         const auto bar = body.find('|');
         Line       line{};
-        line.begin = a_message[2] == 'b';
+        line.begin = text[0] == 'b';
         line.at = clock::now();
         if (bar == std::string_view::npos || !ParseNumber(body.substr(0, bar), line.speaker, 16) || !ParseNumber(body.substr(bar + 1), line.info, 16))
             return;

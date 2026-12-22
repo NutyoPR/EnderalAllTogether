@@ -20,6 +20,7 @@
 // Skyrim Together's rules (always together, one leader) nothing else is needed to stay in step.
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -43,9 +44,9 @@ namespace
 {
     using namespace std::chrono;
 
-    // The network side runs at most this often (the server's tick at 60 Hz), with the polls, so at 120 fps they don't
-    // run twice per network tick for nothing.
-    constexpr auto kNetPeriod = microseconds(16667);
+    // The network side runs at most this often (about the server's 60 Hz tick), with the polls, so at 120 fps they don't
+    // run on every frame. A little under 16.7 ms: at a 60 fps cap, frame time jitter would otherwise skip every other frame.
+    constexpr auto kNetPeriod = milliseconds(15);
 
     std::atomic<bool>          g_frameQueued{ false };
     steady_clock::time_point   g_lastNetTick{};  // main thread
@@ -102,9 +103,26 @@ namespace
             { Msg::kMaxGlobal, GlobalSync::Apply },
             { Msg::kGlobals, GlobalSync::Apply },
         };
+        static_assert(std::size(kRoutes) + 1 == Msg::kAll.size(), "every prefix in Msg.h needs a route (kAskState is handled above)");
         for (const auto& [prefix, apply] : kRoutes)
             if (a_message.starts_with(prefix))
                 return apply(a_sender, a_message);
+    }
+
+    // Main menu, a save about to load or a new game: the old game's state goes, in every module (once).
+    void OnGameUnloaded()
+    {
+        if (!EAT::GlobalSync::InGame())
+            return;
+        EAT::GlobalSync::OnGameUnloaded();
+        EAT::Work::Clear();  // what scripts of the old game queued
+        EAT::Net::ClearOutbox();
+        EAT::ObjectiveSync::OnGameUnloaded();
+        EAT::Party::OnGameUnloaded();
+        EAT::Voice::OnGameUnloaded();
+        EAT::LineScripts::OnGameUnloaded();
+        EAT::SceneLog::OnGameUnloaded();
+        EAT::SharedValues::OnGameUnloaded();
     }
 
     void AskForState(const char* a_why)
@@ -173,10 +191,11 @@ namespace
         g_onMainMenu = onMainMenu;
         if (mainMenuOpened && EAT::GlobalSync::InGame()) {
             SKSE::log::info("back on the main menu");
-            EAT::GlobalSync::OnGameUnloaded();
+            OnGameUnloaded();
         }
-        if (connected)
-            EAT::Net::DrainInbox();  // in menus too: received messages, in order (Dispatch drops them outside a game)
+        // In menus too, not during a loading screen (a release or a scene step mid-load): they wait in the inbox.
+        if (connected && !(ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)))
+            EAT::Net::DrainInbox();
         if (!InWorld())
             return;
         EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
@@ -214,7 +233,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
-    EAT::SharedValues::RegisterSerialization();
+    EAT::SharedValues::RegisterSerialization(OnGameUnloaded);
 
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* a_msg) {
         switch (a_msg->type) {
@@ -235,7 +254,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             std::thread(Worker).detach();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            EAT::GlobalSync::OnGameUnloaded();
+            OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
             if (a_msg->data)  // the load worked (a failed one leaves the game on the main menu)

@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <chrono>
 #include <format>
 #include <string_view>
@@ -58,8 +57,7 @@ namespace EAT::ObjectiveSync
         // dormant < shown < finished (completed or failed)
         int Rank(std::uint8_t a_state)
         {
-            return a_state == 0 ? 0 : a_state == 1 ? 1
-                                                   : 2;
+            return a_state <= 1 ? a_state : 2;
         }
 
         bool IsPersonal(const RE::TESQuest* a_quest)
@@ -83,7 +81,7 @@ namespace EAT::ObjectiveSync
         void ApplyNow(RE::TESQuest* a_quest, std::uint16_t a_index, std::uint8_t a_state)
         {
             Papyrus::Call("ApplyObjective", RE::MakeFunctionArguments(static_cast<RE::TESQuest*>(a_quest), static_cast<std::int32_t>(a_index), static_cast<std::int32_t>(a_state)));
-            SKSE::log::info("objective from the party: {} ({:X}) #{} -> {}", a_quest->GetFormEditorID(), a_quest->GetFormID(),
+            SKSE::log::info("objective from the party: {} ({:X}) #{} -> {}", a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "", a_quest->GetFormID(),
                 a_index, a_state);
         }
 
@@ -157,9 +155,9 @@ namespace EAT::ObjectiveSync
     void Poll()
     {
         const bool share = Net::HasPeers();
-        const bool awaiting = GlobalSync::AwaitingState();
         // Waiting for the leader's state: an objective this save sets as it loads isn't sent (and stays a change, found
         // once the wait is over, unless the leader's state replaces it).
+        const bool awaiting = GlobalSync::AwaitingState();
         for (auto& watched : g_objectives) {
             if (awaiting)
                 break;

@@ -98,7 +98,7 @@ namespace EAT::Party
         void ResetOtherPlayers()
         {
             const auto lists = RE::ProcessLists::GetSingleton();
-            if (!lists)
+            if (!lists || !Net::HasPeers())  // alone: nobody to reset, and a leveled NPC could pass for a player
                 return;
             int count = 0;
             lists->ForEachHighActor([&](RE::Actor* a_actor) {
@@ -154,7 +154,8 @@ namespace EAT::Party
             const auto& pos = a_destination->GetPosition();
             SKSE::log::info("travelled to {:X} (cell {:X}, worldspace {:X}): the party follows", a_destination->GetFormID(),
                 cell ? cell->GetFormID() : 0, world ? world->GetFormID() : 0);
-            Net::Queue(std::format("{}{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", Msg::kTravel, a_destination->GetFormID(), cell ? cell->GetFormID() : 0,
+            const auto marker = IsTemporary(a_destination->GetFormID()) ? 0 : a_destination->GetFormID();  // means another ref elsewhere
+            Net::Queue(std::format("{}{:X}|{:X}|{:X}|{:.1f}|{:.1f}|{:.1f}|{:.4f}", Msg::kTravel, marker, cell ? cell->GetFormID() : 0,
                 world ? world->GetFormID() : 0, pos.x, pos.y, pos.z, a_destination->GetAngleZ()));
         }
 
@@ -187,7 +188,7 @@ namespace EAT::Party
         {
             g_slowingParty = a_start;
             if (a_start)
-                Net::Queue(std::format("{}1|{}", Msg::kSlowTime, static_cast<std::int64_t>((std::clamp)(a_seconds, 0.0f, 60.0f) * 1000.0f)));
+                Net::Queue(std::format("{}1|{}", Msg::kSlowTime, static_cast<std::int64_t>((std::clamp)(std::isfinite(a_seconds) ? a_seconds : 0.0f, 0.0f, 60.0f) * 1000.0f)));
             else
                 Net::Queue(std::format("{}0", Msg::kSlowTime));
         }
@@ -240,8 +241,9 @@ namespace EAT::Party
                 if (now >= a_frenzy.endMs)
                     return true;
                 const auto victim = RE::TESForm::LookupByID<RE::Actor>(a_frenzy.victim);
-                const auto target = a_frenzy.target ? RE::TESForm::LookupByID<RE::Actor>(a_frenzy.target) : nullptr;
-                if (!ReadyForFrenzy(victim, true) || (a_frenzy.target && !ReadyForFrenzy(target, false)))
+                const auto found = a_frenzy.target ? RE::TESForm::LookupByID<RE::Actor>(a_frenzy.target) : nullptr;
+                const auto target = found && found->IsDead() ? nullptr : found;  // died meanwhile: it picks its own fight
+                if (!ReadyForFrenzy(victim, true) || (a_frenzy.target && !found) || (target && !ReadyForFrenzy(target, false)))
                     return false;
                 const auto seconds = static_cast<std::int32_t>((a_frenzy.endMs - now + 999) / 1000);
                 SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, a_frenzy.target, seconds);
@@ -253,6 +255,23 @@ namespace EAT::Party
         void SlowTimeHere(bool a_start)
         {
             Papyrus::Call("SlowTimeWithParty", RE::MakeFunctionArguments(static_cast<bool>(a_start)));
+        }
+
+        // After partners' slowdowns were removed from g_slowTimeBy: with none left, time runs normally here again.
+        void SlowdownsEnded(std::string_view a_why)
+        {
+            g_slowedByParty = !g_slowTimeBy.empty();
+            if (g_slowTimeBy.empty()) {
+                SKSE::log::info("{}: time runs normally here again", a_why);
+                SlowTimeHere(false);
+            }
+        }
+
+        // A scene or meditation holds this player (controls off): pulling them out would break it.
+        bool HeldByScene()
+        {
+            const auto controls = RE::ControlMap::GetSingleton();
+            return controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled());
         }
 
         // Music a broken sequence left behind (scripts add music types and only their own ending removes them, and the
@@ -361,12 +380,11 @@ namespace EAT::Party
                 return;
             }
             const auto arrival = *std::exchange(g_arrival, std::nullopt);
-            if (const auto controls = RE::ControlMap::GetSingleton();
-                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
+            if (HeldByScene()) {
                 SKSE::log::info("partner's travel to {:X}: a scene or meditation took this player meanwhile, staying", arrival.marker);
                 return;
             }
-            if (const auto marker = RE::TESForm::LookupByID<RE::TESObjectREFR>(arrival.marker)) {
+            if (const auto marker = arrival.marker && !IsTemporary(arrival.marker) ? RE::TESForm::LookupByID<RE::TESObjectREFR>(arrival.marker) : nullptr) {
                 SKSE::log::info("partner travelled: following to {:X}", arrival.marker);
                 player->MoveTo(marker);
                 return;
@@ -414,6 +432,8 @@ namespace EAT::Party
                 return;
             if (seconds <= 0 || !victimId || IsTemporary(victimId))  // the victim needn't be in memory here yet
                 return;
+            if (IsTemporary(targetId))
+                targetId = 0;  // whoever it fights
             std::erase_if(g_frenzies, [victimId](const PendingFrenzy& a_frenzy) { return a_frenzy.victim == victimId; });  // a newer cast replaces it
             g_frenzies.push_back({ victimId, targetId, mult, NowMs() + static_cast<std::int64_t>((std::min)(seconds, 600)) * 1000 });
             ApplyFrenzies();  // right away when everything is here
@@ -436,12 +456,8 @@ namespace EAT::Party
         // E|0: a partner's Eye of the Storm ended.
         void ReceiveSlowTimeEnd(std::uint32_t a_sender)
         {
-            if (g_slowTimeBy.erase(a_sender)) {
-                g_slowedByParty = !g_slowTimeBy.empty();
-                SKSE::log::info("{}'s Eye of the Storm ended{}", a_sender, g_slowTimeBy.empty() ? "" : " (another one still runs)");
-                if (g_slowTimeBy.empty())
-                    SlowTimeHere(false);
-            }
+            if (g_slowTimeBy.erase(a_sender))
+                SlowdownsEnded(std::format("{}'s Eye of the Storm ended", a_sender));
         }
 
         // T|marker, or T|marker|cell|worldspace|x|y|z|angle z: a partner travelled (ShareTravel).
@@ -456,9 +472,7 @@ namespace EAT::Party
             arrival.hasPlace = parts.size() == 7 && hex(parts[1], arrival.cell) && hex(parts[2], arrival.world) &&
                 number(parts[3], arrival.position.x) && number(parts[4], arrival.position.y) &&
                 number(parts[5], arrival.position.z) && number(parts[6], arrival.angleZ) && (arrival.cell || arrival.world);
-            // Not while a scene or meditation holds this player (controls off): being pulled out would break it.
-            if (const auto controls = RE::ControlMap::GetSingleton();
-                controls && (!controls->IsMovementControlsEnabled() || !controls->IsMenuControlsEnabled())) {
+            if (HeldByScene()) {
                 SKSE::log::info("partner travelled to {:X}, but this player is in a scene (controls off): staying", arrival.marker);
                 return;
             }
@@ -502,11 +516,8 @@ namespace EAT::Party
 
     void OnPeerLeft(std::uint32_t a_player)
     {
-        if (g_slowTimeBy.erase(a_player) && g_slowTimeBy.empty()) {
-            g_slowedByParty = false;
-            SKSE::log::info("{} left with their Eye of the Storm running: ending it here", a_player);
-            SlowTimeHere(false);
-        }
+        if (g_slowTimeBy.erase(a_player))
+            SlowdownsEnded(std::format("{} left with their Eye of the Storm running", a_player));
     }
 
     void OnGameUnloaded()
@@ -545,9 +556,11 @@ namespace EAT::Party
             RunRelease("Release");
         } else if (a_message.starts_with(Msg::kTravel)) {
             ReceiveTravel(a_message);
-        } else if (const auto step = Msg::Body(a_message, Msg::kSceneStep); a_message.starts_with(Msg::kSceneStep) && !step.empty()) {
-            SKSE::log::info("partner's scene step {}: running it here", step);
-            Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(std::string(step))));
+        } else if (a_message.starts_with(Msg::kSceneStep)) {
+            if (const auto step = Msg::Body(a_message, Msg::kSceneStep); !step.empty()) {
+                SKSE::log::info("partner's scene step {}: running it here", step);
+                Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(std::string(step))));
+            }
         }
     }
 
@@ -582,12 +595,8 @@ namespace EAT::Party
                 g_frenzies.clear();  // left the party
         }
         const auto now = NowMs();
-        if (!g_slowTimeBy.empty() && std::erase_if(g_slowTimeBy, [now](const auto& a_entry) { return now > a_entry.second; }) &&
-            g_slowTimeBy.empty()) {
-            g_slowedByParty = false;
-            SKSE::log::info("partner's Eye of the Storm: no end received, ending it here");
-            SlowTimeHere(false);
-        }
+        if (std::erase_if(g_slowTimeBy, [now](const auto& a_entry) { return now > a_entry.second; }))
+            SlowdownsEnded("partner's Eye of the Storm: no end received");
         if (g_mountResets.empty())
             return;
         if (std::erase_if(g_mountResets, [now](std::int64_t a_at) { return a_at <= now; }))

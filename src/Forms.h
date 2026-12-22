@@ -10,7 +10,7 @@ namespace EAT
     }
 
     // Another player's character as this game shows it: Skyrim Together spawns it with a temporary reference and a
-    // temporary base built from their appearance. NPCs from the game files never have both.
+    // temporary base built from their appearance. A spawned leveled NPC can have both too, so only use it in a party.
     inline bool IsOtherPlayer(RE::Actor* a_actor)
     {
         if (!a_actor || a_actor->IsPlayerRef() || !IsTemporary(a_actor->GetFormID()))

@@ -10,7 +10,8 @@
 namespace EAT::SharedValues
 {
     bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm);
-    void RegisterSerialization();
+    // a_onRevert: a save is about to load or a new game starts (the game's unload).
+    void RegisterSerialization(void (*a_onRevert)());
 
     // Main thread: applies "K|key|value" (a change) or "KN|key=value;..." (the leader's state, taken as is) from another
     // player. Party counters ("count:..." keys, AddSharedCount) travel as differences, "KC|key|difference"; a whole value

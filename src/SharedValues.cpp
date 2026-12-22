@@ -7,7 +7,6 @@
 #include <map>
 #include <mutex>
 
-#include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
 #include "Parse.h"
@@ -119,10 +118,12 @@ namespace EAT::SharedValues
         std::int32_t ClaimCountDelta(RE::StaticFunctionTag*, RE::BSFixedString a_count, RE::BSFixedString a_applied)
         {
             std::scoped_lock l(g_lock);
-            const auto       it = g_values.find(a_count.c_str());
-            const auto       count = it == g_values.end() ? 0 : it->second;
-            auto&            applied = g_local[a_applied.c_str()];
-            const auto       delta = count - applied;
+            if (!ValidKey(a_applied.c_str()))
+                return 0;  // a key the save couldn't read back
+            const auto it = g_values.find(a_count.c_str());
+            const auto count = it == g_values.end() ? 0 : it->second;
+            auto&      applied = g_local[a_applied.c_str()];
+            const auto delta = count - applied;
             if (delta <= 0)
                 return 0;
             applied = count;
@@ -228,6 +229,8 @@ namespace EAT::SharedValues
             }
         }
 
+        void (*g_onRevert)() = nullptr;
+
         // Called before a save loads (and a new game starts); the main menu goes through OnGameUnloaded instead.
         void Revert(SKSE::SerializationInterface*)
         {
@@ -236,7 +239,8 @@ namespace EAT::SharedValues
                 g_values.clear();
                 g_local.clear();
             }
-            GlobalSync::OnGameUnloaded();
+            if (g_onRevert)
+                g_onRevert();
         }
 
         // A change, or the leader's state for this joining game (a_join). Scripts hear about a value only when it changes.
@@ -273,8 +277,9 @@ namespace EAT::SharedValues
         return true;
     }
 
-    void RegisterSerialization()
+    void RegisterSerialization(void (*a_onRevert)())
     {
+        g_onRevert = a_onRevert;
         const auto serialization = SKSE::GetSerializationInterface();
         serialization->SetUniqueID(kSerializationId);
         serialization->SetSaveCallback(Save);

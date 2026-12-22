@@ -149,13 +149,14 @@ namespace EAT::Net
         // Alone (in no party, or the only one in it), a message for the whole party reaches nobody: the send would only
         // use up the budget. Peers as of this frame (the snapshot: callers include script threads). "R" goes anyway: it is
         // queued the moment someone joins, possibly before this frame's snapshot.
-        if (a_to == 0 && !g_peersSnapshot && a_message != "R")
+        const bool askState = a_message == Msg::kAskState;
+        if (a_to == 0 && !g_peersSnapshot && !askState)
             return;
         std::scoped_lock l(g_lock);
         auto&            queue = a_bulk ? g_bulk : g_urgent;
-        if (a_message == "R")  // one pending state request is enough
+        if (askState)  // one pending state request is enough
             for (const auto& queued : queue)
-                if (queued.bytes == "R" && queued.peer == a_to)
+                if (queued.bytes == Msg::kAskState && queued.peer == a_to)
                     return;
         if (queue.size() >= kMaxQueued)
             queue.pop_front();

@@ -22,8 +22,9 @@ namespace EAT::Voice
         // The same line played here moments ago (both games run the scene): don't play the partner's copy too.
         constexpr auto kSameLineWindow = std::chrono::seconds(20);
         // A scene line of the leader's NPC waits this long for this game's own copy of the scene to speak it (it usually
-        // runs the scene a moment later) before it plays here.
-        constexpr auto kSceneLineGrace = std::chrono::milliseconds(1500);
+        // runs the scene a moment later) before it plays here. The two games ran the Dust Pit's fight scenes one to two
+        // seconds apart (2026-12-21).
+        constexpr auto kSceneLineGrace = std::chrono::milliseconds(3000);
         // Subtitles stay at least this long, plus a little per character, when the voice is shorter or missing.
         constexpr auto kMinLine = std::chrono::milliseconds(1500);
         constexpr auto kPerCharacter = std::chrono::milliseconds(60);
@@ -36,7 +37,7 @@ namespace EAT::Voice
             RE::FormID        info;
             std::string       text;
             std::string       voice;
-            bool              actor = false;  // a scene line of an NPC, not a talking activator's
+            bool              scene = false;  // a scene line (an NPC's, or a talking activator's in a scene): waits for this game's own copy
             bool              first = true;   // the line's first response; the rest follow it
             clock::time_point notBefore{};
         };
@@ -50,6 +51,8 @@ namespace EAT::Voice
 
         std::mutex                                           g_localLock;
         std::unordered_map<std::uint64_t, clock::time_point> g_localLines;
+        // The partner's scene lines played here, for the log line that shows when this game's own copy said it again.
+        std::unordered_map<std::uint64_t, clock::time_point> g_relayedLines;
 
         // main thread
         std::deque<Line>    g_queue;
@@ -71,6 +74,15 @@ namespace EAT::Voice
                 return false;
             const auto base = a_ref->GetBaseObject();
             return base && base->Is(RE::FormType::TalkingActivator);
+        }
+
+        // A line of a scene's dialogue (its topic is a scene topic). A talking activator can't say whether it's in a
+        // scene the way an actor can, so the topic tells: the Dust Pit's commentator speaks his fight announcements
+        // this way, his remarks on single hits are plain Say lines.
+        bool IsSceneLine(const RE::TESTopicInfo* a_info)
+        {
+            const auto topic = a_info ? a_info->parentTopic : nullptr;
+            return topic && topic->data.subtype.get() == RE::DIALOGUE_DATA::Subtype::kScene;
         }
 
         // An NPC from the game files, not the player.
@@ -184,7 +196,7 @@ namespace EAT::Voice
             const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_line.speaker);
             if (!speaker || !speaker->Get3D())  // not loaded here: the partner isn't near it, nothing to hear
                 return;
-            if (a_line.actor && a_line.first) {
+            if (a_line.scene && a_line.first) {
                 // Decided once per line: its other responses go with the first, so a line isn't half played when the
                 // NPC goes quiet between two of them.
                 const auto dropRest = [&a_line] {
@@ -200,6 +212,8 @@ namespace EAT::Voice
                     return;
                 }
                 SKSE::log::info("voice relay: partner's {:X} line {:X} wasn't spoken here, playing it", a_line.speaker, a_line.info);
+                std::scoped_lock l(g_localLock);
+                g_relayedLines[LineKey(a_line.speaker, a_line.info)] = clock::now();
             }
             const bool voiced = PlayVoice(speaker, a_line.voice);
             ShowSubtitle(speaker, a_line.text.c_str());
@@ -227,15 +241,24 @@ namespace EAT::Voice
                 const auto npc = activator ? nullptr : AsSharedNpc(speaker);
                 if (!activator && !npc)
                     return RE::BSEventNotifyControl::kContinue;
+                const auto key = LineKey(speaker->GetFormID(), a_event->topicInfoFormID);
                 {
                     std::scoped_lock l(g_localLock);
                     const auto       now = clock::now();
                     std::erase_if(g_localLines, [now](const auto& a_entry) { return now - a_entry.second >= kSameLineWindow; });
-                    g_localLines[LineKey(speaker->GetFormID(), a_event->topicInfoFormID)] = now;
+                    g_localLines[key] = now;
+                    std::erase_if(g_relayedLines, [now](const auto& a_entry) { return now - a_entry.second >= kSameLineWindow; });
+                    if (const auto it = g_relayedLines.find(key); it != g_relayedLines.end())
+                        SKSE::log::info("voice relay: {:X} says {:X} here {} ms after the partner's copy played, heard twice", speaker->GetFormID(),
+                            a_event->topicInfoFormID, std::chrono::duration_cast<std::chrono::milliseconds>(now - it->second).count());
                 }
-                // Activators: every game shares what it hears. Scene lines: only the leader's game, the one that runs the
-                // scenes' NPCs; the others play them when their own copy stays silent.
-                const bool share = activator ? Net::HasPeersSnapshot() : (InScene(npc) && Net::HasPeersSnapshot() && Net::IsReferenceSnapshot());
+                // Scene lines (an NPC's, or a talking activator's such as the Dust Pit's commentator): only the leader's
+                // game shares them, the one that runs the scenes' NPCs; the others play them when their own copy stays
+                // silent. Every game ran the commentator's scene and played the partner's copy at once, so a game a
+                // moment behind heard each announcement twice. Other activator lines: every game shares what it hears.
+                const bool sceneActivator = activator && IsSceneLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID));
+                const bool sceneLine = activator ? sceneActivator : InScene(npc);
+                const bool share = Net::HasPeersSnapshot() && (!sceneLine || Net::IsReferenceSnapshot());
                 if (share) {
                     if (activator)
                         SKSE::log::info("voice relay: {:X} says {:X}, sharing", speaker->GetFormID(), a_event->topicInfoFormID);
@@ -266,12 +289,15 @@ namespace EAT::Voice
             return;
         const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(speakerId);
         const auto info = RE::TESForm::LookupByID<RE::TESTopicInfo>(infoId);
-        const bool actor = !IsTalkingActivator(speaker) && AsSharedNpc(speaker);
-        if ((!actor && !IsTalkingActivator(speaker)) || !info || SpokeHereRecently(speakerId, infoId))
+        const bool activator = IsTalkingActivator(speaker);
+        const bool actor = !activator && AsSharedNpc(speaker);
+        if ((!actor && !activator) || !info || SpokeHereRecently(speakerId, infoId))
             return;
         if (!speaker->Get3D())
             return;
-        const auto notBefore = actor ? clock::now() + kSceneLineGrace : clock::time_point{};
+        // An NPC's line comes from the leader only when it's a scene line (see TopicSink); an activator's is checked here.
+        const bool scene = actor || IsSceneLine(info);
+        const auto notBefore = scene ? clock::now() + kSceneLineGrace : clock::time_point{};
         const auto topic = info->parentTopic;
         if (!topic)  // every line belongs to a topic; a damaged one isn't worth building responses for
             return;
@@ -283,12 +309,12 @@ namespace EAT::Voice
             if (!response)
                 continue;
             g_queue.push_back({ speakerId, infoId, response->text.c_str() ? response->text.c_str() : "",
-                response->voice.c_str() ? response->voice.c_str() : "", actor, count == 0, notBefore });
+                response->voice.c_str() ? response->voice.c_str() : "", scene, count == 0, notBefore });
             ++count;
         }
         while (g_queue.size() > kMaxQueued)
             g_queue.pop_front();
-        if (!actor)  // scene lines log when they play or why not (Start)
+        if (!scene)  // scene lines log when they play or why not (Start)
             SKSE::log::info("voice relay: partner's {:X} says {:X} ({} response(s))", speakerId, infoId, count);
     }
 
@@ -298,6 +324,7 @@ namespace EAT::Voice
         g_queue.clear();
         std::scoped_lock l(g_localLock);
         g_localLines.clear();
+        g_relayedLines.clear();
     }
 
     void Tick()

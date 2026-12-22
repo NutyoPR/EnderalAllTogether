@@ -383,12 +383,12 @@ Function ApplyObjective(Quest akQuest, Int aiIndex, Int aiState) global
 	EndIf
 EndFunction
 
-; The unstuck key, while guards fight you over a bounty they won't let you pay: pay it as surrendering would. Paid
-; directly (gold removed, bounty cleared) rather than through PlayerPayCrimeGold, which can move you to the faction's
-; jail; stolen items stay with you. Only if you can afford it, and only then do the guards stand down.
+; The unstuck key, while guards fight you over a bounty they won't let you pay: the bounty is cleared, free. In co-op
+; most such bounties are the mod's fault, not yours (a Dust Pit fighter that only fought you on your partner's game
+; counted as murder here, 2026-12-21), so you don't pay for them. Cleared directly rather than through PlayerPayCrimeGold,
+; which can move you to the faction's jail; stolen items stay with you.
 Function PayBounty(Int aiFactionID) global
 	Faction kFaction = Game.GetFormEx(aiFactionID) as Faction
-	Actor kPlayer = Game.GetPlayer()
 	If !kFaction
 		Return
 	EndIf
@@ -396,15 +396,10 @@ Function PayBounty(Int aiFactionID) global
 	If iBounty <= 0
 		Return
 	EndIf
-	If kPlayer.GetGoldAmount() >= iBounty
-		kPlayer.RemoveItem(Game.GetFormEx(0x0000000F), iBounty, True) ; silent: our own message says it
-		kFaction.SetCrimeGold(0)
-		kFaction.SetCrimeGoldViolent(0)
-		kPlayer.StopCombatAlarm()
-		Debug.Notification("Enderal AllTogether: bounty of " + iBounty + " paid")
-	Else
-		Debug.Notification("Enderal AllTogether: not enough gold for a bounty of " + iBounty)
-	EndIf
+	kFaction.SetCrimeGold(0)
+	kFaction.SetCrimeGoldViolent(0)
+	Game.GetPlayer().StopCombatAlarm()
+	Debug.Notification("Enderal AllTogether: bounty of " + iBounty + " cleared")
 EndFunction
 
 ; The unstuck key also ends music that a broken sequence left running; the plugin calls this for each music type the

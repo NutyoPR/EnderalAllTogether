@@ -309,7 +309,7 @@ namespace EAT::Party
         // Guards that won't stop fighting over a bounty, and won't talk so it could be paid (in co-op the guard's AI may run
         // in another player's game, which never offers you the arrest dialogue): surrender to them. Only bounties with the
         // crime faction of someone actually fighting you here, so a bandit fight never touches an old bounty elsewhere;
-        // Papyrus pays it (if you can) and only then calls the guards off.
+        // Papyrus clears it (free: in co-op such bounties are mostly the mod's fault) and calls the guards off.
         void Surrender()
         {
             const auto player = RE::PlayerCharacter::GetSingleton();

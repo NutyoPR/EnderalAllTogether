@@ -105,6 +105,8 @@ Requires `EnderalAllTogether.esp`.
 | `NQ22` *Like Newly Born* | Pages count once. A page another player picks up disappears for you instead of being copied. |
 | `NQ24` *Home, Sweet Home* | Buy a house, furnish it, it's everyone's house. Furniture bought by anyone shows up for everyone. |
 | `NQ29` *Myths and Legends* | The final fight happens on every game at the same moment, animations included, also for players who arrive late. |
+| `CQJ02` (Jespar's letter) | One messenger kid comes to the party, not one per player. |
+| `FS_NQR01` (the Dust Pit) | The commentator announces each fight once. Hitting or killing a fighter is never a crime. Raga Shadowclaw turns into a werewolf on every game, and her fight and the beast's end for everyone at the same time. |
 | `FS_NQ02` *Our Mark on This World* | The story teleport takes the whole party. |
 | `FS_NQR03` *In Our Shadows* | The story teleport takes the whole party. |
 | `NQ_Bounty01`-`03` *Wanted in Riverville!*, *Ark!*, *Duneville!* | A bounty one player takes is in everyone's journal with the same objectives, and every board agrees on it. |
@@ -134,7 +136,8 @@ in gameplay, not in menus or chat. It:
 - stops music a broken sequence left playing (combat music that survives reloads)
 - clears leftover slowdowns, invisibility or ghost mode
 - puts other players stuck in an animation on your game back to normal
-- surrenders to guards in a bounty fight that won't end: pays the bounty if you can afford it and the guards stand down
+- surrenders to guards in a bounty fight that won't end: the bounty is cleared for free (in co-op these are mostly
+  the mod's fault) and the guards stand down
 
 This is your best friend btw.
 

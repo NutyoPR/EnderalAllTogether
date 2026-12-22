@@ -30,6 +30,9 @@ EndEvent
 
 Event OnUpdate()
 
+	If iDustPitStep >= 1 ; EAT: Tharael's fight is on, see EATPartyStep
+		Return
+	EndIf
 	if bAnimationFired == false && !bSecondAnimation
 		Debug.SendAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "attackPowerStartLeft")
 		RegisterForSingleUpdate(0.1)
@@ -42,6 +45,9 @@ EndEvent
 
 Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	if (akSource == FS_NQR01_Cinematic_Fake_Tharael_01) && (asEventName == "PowerAttack_Start_End") 
 	
 		UnregisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "PowerAttack_Start_End")
@@ -50,12 +56,18 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_01, FS_NQR01_Tharael_Teleport_01, false)
 		_00E_FS_NQR01_TharaelIntro.Add()
 		Wait(0.35)
+		If iDustPitStep >= 1
+			Return
+		EndIf
 		FS_NQR01_Cinematic_Fake_Tharael_01.SetGhost(True)
 		FS_NQR01_Cinematic_GiantOriginMarker.KnockAreaEffect(500.0, 64)
 		_00E_NQR01_Battle05_Parent.PlayIdle(GiantRecoilLarge)
 		WPNImpactBladeVsFlesh.Play(_00E_NQR01_Battle05_Parent)
 		_00E_NPCOorbaya_HitHeavyM.Play(_00E_NQR01_Battle05_Parent)
 		Wait(0.45)
+		If iDustPitStep >= 1
+			Return
+		EndIf
 		_00E_FS_NQR01_CrowdGaspM.Play(PlayerREF)
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_01, FS_NQR01_Tharael_Teleport_Withdraw, true)
 		Attack02()
@@ -67,6 +79,9 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 		; Utility.Wait(0.15)
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_02, FS_NQR01_Tharael_Teleport_02, false)
 		Wait(0.35)
+		If iDustPitStep >= 1
+			Return
+		EndIf
 		WPNImpactBladeVsFlesh.Play(_00E_NQR01_Battle05_Parent)
 		_00E_NPCOorbaya_HitM.Play(_00E_NQR01_Battle05_Parent)
 		_00E_NQR01_Battle05_Parent.PlayImpactEffect(PHYBodyDragon)
@@ -77,6 +92,9 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 		_00E_SC_TharaelREF.SetAngle(TargetAngleX, TargetAngleY, TargetAngleZ)
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_02, FS_NQR01_Tharael_Teleport_Withdraw, true)
 		Wait(0.45)
+		If iDustPitStep >= 1
+			Return
+		EndIf
 		Stab()
 	endIf
 
@@ -128,6 +146,9 @@ EndFunction
 
 Function OpenDoor()
 
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	FS_NQR01_Battle05_CageOpenerREF.PlayIdle(IdleTake)
 	Wait(0.5)
 	NQR01_SC01_Battle_04_CageDoor.SetOpen(True)
@@ -194,11 +215,17 @@ Function Stab()
 		MAGIllusionFearExplosionSDM.Play(_00E_SC_TharaelREF)
 		;Utility.Wait(2.4)
 		Wait(2.0)
+		If iDustPitStep >= 1
+			Return
+		EndIf
 		_SlowMotion(2)
 	endIf
 
 	_00E_BloodyFXShader.Play(_00E_SC_TharaelREF)
 	Wait(2.6)
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	Death()
 	
 EndFunction
@@ -221,6 +248,7 @@ EndFunction
 ; EAT: a member's copy of the beast's scene can fall behind or end early (it ends if the cage opener gets into a fight),
 ; leaving them stuck in the pit: the leader's steps carry them through what their scene didn't do itself.
 Int iDustPitStep = 0 ; 1 = Tharael's fight, 2 = teleported out, 3 = the talk
+Bool bTeleporting = False
 
 Function EATShareStep(String asStep)
 
@@ -265,6 +293,9 @@ EndFunction
 
 Function GiantIntimidate()
 
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	EATShareStep("DustPitGiant")
 	FS_NQR01_Battle05_CageOpenerREF.Disable()
 	Debug.SendAnimationEvent(_00E_NQR01_Battle05_Parent, "aggroWarningStart")
@@ -285,6 +316,9 @@ Function Attack01()
 	RegisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "PowerAttack_Start_End")
 	
 	Wait(0.25)
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	Debug.SendAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "attackPowerStartLeft")
 	
 	RegisterForSingleUpdate(0.1)
@@ -303,6 +337,9 @@ Function Attack02()
 	RegisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_02, "PowerAttack_Start_End")
 	
 	Wait(0.25)
+	If iDustPitStep >= 1
+		Return
+	EndIf
 	Debug.SendAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_02, "attackPowerStartRight")
 	
 	RegisterForSingleUpdate(0.1)
@@ -426,6 +463,7 @@ EndFunction
 Function StartArenaBattle05()
 
 	iDustPitStep = 0
+	bTeleporting = False
 	if _00E_NQR01_Battle05_Parent == NONE
 		_00E_NQR01_Battle05_Parent = Game.GetForm(0x00043C1C) as Actor
 	EndIf
@@ -644,9 +682,6 @@ Function TharaelStartCombat()
 		Return
 	EndIf
 	iDustPitStep = 1
-	UnregisterForUpdate() ; EAT: the killing scene may still run here
-	UnregisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "PowerAttack_Start_End")
-	UnregisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_02, "PowerAttack_Start_End")
 	EATShareStep("DustPitFight")
 	Game.RequestAutoSave()
 	_00E_A2_GhostwalkTeleportVFX.Stop(_00E_SC_TharaelREF)
@@ -688,6 +723,9 @@ Function TeleportTharaelAndPlayer()
 		Return
 	EndIf
 	iDustPitStep = 2
+	bTeleporting = True
+	FS_NQR01_Cinematic_Fake_Tharael_01.Disable() ; EAT: still there on a game that missed the fight's start
+	FS_NQR01_Cinematic_Fake_Tharael_02.Disable()
 	EATShareStep("DustPitTeleport")
 	Game.DisablePlayerControls()
 	_00E_SC_TharaelREF.PlayIdle(IdleMagic_01)
@@ -712,6 +750,7 @@ Function TeleportTharaelAndPlayer()
 	_00E_NQR01_Battle05_Parent.Disable()
 	_FS_TheriantrophistControlQuest.TransformBackIfTransformed()
 	_FS_Phasmalist_ControlQuest.UnsummonApparitionIfExists()
+	bTeleporting = False
 	
 EndFunction
 
@@ -722,6 +761,9 @@ Function StartSC05()
 	EndIf
 	iDustPitStep = 3
 	EATShareStep("DustPitTalk")
+	While bTeleporting ; EAT: the teleport removes Tharael, this brings him back
+		Wait(0.1)
+	EndWhile
 	SetCurrentStageID(80)
 	Game.ForceFirstPerson()
 	_00E_TeleportGlobal.SetValueInt(0)

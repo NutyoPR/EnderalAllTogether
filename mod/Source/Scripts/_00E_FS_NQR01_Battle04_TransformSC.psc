@@ -73,10 +73,10 @@ Event OnEnterBleedout()
 		Weapon kLeft = Self.GetEquippedWeapon(True)
 		Weapon kRight = Self.GetEquippedWeapon()
 		If kLeft
-			Self.UnequipItem(kLeft, False, True)
+			Self.UnequipItemEx(kLeft, 2, True) ; both can be the same axe
 		EndIf
 		If kRight
-			Self.UnequipItem(kRight, False, True)
+			Self.UnequipItemEx(kRight, 1, True)
 		EndIf
 		AbWerewolf.Cast(Self, Self)
 		WerewolfChange.Cast(Self, Self)

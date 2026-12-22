@@ -287,12 +287,7 @@ Function ApplyShared(String asKey, Int aiValue, Bool abJoin) global
 			_00E_NQ03_SkullSphereSC.RewardFromParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
-		Actor kActor = KeyForm(asKey) as Actor
-		If aiValue != 0
-			ApplySharedRace(kActor)
-		ElseIf kActor && !kActor.IsDead() && kActor.GetRace() != kActor.GetActorBase().GetRace()
-			kActor.SetRace() ; the leader starts the fight over: back to the first phase's form
-		EndIf
+		ApplySharedRace(KeyForm(asKey) as Actor)
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
 		ApplySharedDeath(KeyForm(asKey) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value: count * 100000 + its EP)
@@ -355,12 +350,17 @@ EndFunction
 ; Skyrim Together doesn't sync an NPC's race, so a script that changes it (Arveldhiin's werewolf form) shares it under
 ; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. An actor that isn't loaded is
 ; left to its OnLoad, which calls this with abCheckLoaded False (Is3DLoaded can still be False there).
+; 0 = the fight starts over: back to its own race.
 Function ApplySharedRace(Actor akActor, Bool abCheckLoaded = True) global
 	If !IsLoaded() || !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
 		Return
 	EndIf
-	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
-	If kRace && akActor.GetRace() != kRace
+	Int iRace = GetSharedValue("npcrace:" + akActor.GetFormID(), -1) ; -1: never shared
+	Race kRace = Game.GetFormEx(iRace) as Race
+	If iRace == 0
+		kRace = akActor.GetActorBase().GetRace()
+	EndIf
+	If iRace != -1 && kRace && akActor.GetRace() != kRace
 		akActor.SetRace(kRace)
 	EndIf
 EndFunction

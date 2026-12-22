@@ -186,10 +186,12 @@ namespace EAT::GlobalSync
         for (const auto prefix : { Msg::kAddGlobal, Msg::kSetGlobal, Msg::kMaxGlobal })
             if (a_message.starts_with(prefix))
                 kind = prefix;
+        if (kind.empty())
+            return;
         const auto body = Msg::Body(a_message, kind);
         const auto bar = body.find('|');
         float      value = 0.0f;
-        if (kind.empty() || bar == std::string_view::npos || !ParseNumber(body.substr(bar + 1), value))
+        if (bar == std::string_view::npos || !ParseNumber(body.substr(bar + 1), value))
             return;
         const auto t = Find(body.substr(0, bar));
         if (!t)

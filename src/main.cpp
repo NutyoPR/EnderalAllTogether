@@ -18,6 +18,7 @@
 // Joining: a game that loads a save in a party, or joins one, asks the leader for the party's state ("R") and takes
 // it as it is: the leader's game is the reference. After that every change is sent the moment it happens. Playing by
 // Skyrim Together's rules (always together, one leader) nothing else is needed to stay in step.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -103,7 +104,14 @@ namespace
             { Msg::kMaxGlobal, GlobalSync::Apply },
             { Msg::kGlobals, GlobalSync::Apply },
         };
-        static_assert(std::size(kRoutes) + 1 == Msg::kAll.size(), "every prefix in Msg.h needs a route (kAskState is handled above)");
+        static_assert(
+            [] {
+                for (const auto prefix : Msg::kAll)
+                    if (prefix != Msg::kAskState && std::ranges::count(kRoutes, prefix, &std::pair<std::string_view, Apply>::first) != 1)
+                        return false;
+                return std::size(kRoutes) + 1 == Msg::kAll.size();
+            }(),
+            "every prefix in Msg.h needs exactly one route (kAskState is handled above)");
         for (const auto& [prefix, apply] : kRoutes)
             if (a_message.starts_with(prefix))
                 return apply(a_sender, a_message);

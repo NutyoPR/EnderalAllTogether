@@ -246,7 +246,7 @@ namespace EAT::Party
                 if (!ReadyForFrenzy(victim, true) || (a_frenzy.target && !found) || (target && !ReadyForFrenzy(target, false)))
                     return false;
                 const auto seconds = static_cast<std::int32_t>((a_frenzy.endMs - now + 999) / 1000);
-                SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, a_frenzy.target, seconds);
+                SKSE::log::info("partner's Eldritch Blood: {:X} turns on {:X} for {} s", a_frenzy.victim, target ? target->GetFormID() : 0, seconds);
                 Papyrus::Call("FrenzyFromPartner", RE::MakeFunctionArguments(static_cast<RE::Actor*>(victim), static_cast<RE::Actor*>(target), static_cast<float>(a_frenzy.mult), static_cast<std::int32_t>(seconds)));
                 return true;
             });

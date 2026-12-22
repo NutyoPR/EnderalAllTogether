@@ -385,10 +385,11 @@ Function EATFeverHit(float afPerSecond)
 	If bFirst
 		bEATFeverActive = true
 		fEATFeverTotal = 0.0
+		fEATFeverLastHit = 0.0 ; not the last channel's: OnUpdate would end this one before its first hit is counted
 	EndIf
 	float fNow = Utility.GetCurrentRealTime()
 	float fAmount = afPerSecond * 0.15 ; the first hit counts as one beam relaunch (0.15 s, make_esp.py BEAM_RELAUNCH)
-	If !bFirst
+	If !bFirst && fEATFeverLastHit > 0.0
 		float fElapsed = fNow - fEATFeverLastHit
 		If fElapsed > EAT_FEVER_STEP
 			fElapsed = EAT_FEVER_STEP
@@ -429,7 +430,7 @@ Event OnUpdate()
 		EndIf
 		i += 1
 	EndWhile
-	If bEATFeverActive && (fNow < fEATFeverLastHit || fNow - fEATFeverLastHit >= EAT_BEAM_END)
+	If bEATFeverActive && fEATFeverLastHit > 0.0 && (fNow < fEATFeverLastHit || fNow - fEATFeverLastHit >= EAT_BEAM_END)
 		bEATFeverActive = false
 		If fEATFeverTotal > 0.0
 			Message kMsg = Game.GetFormFromFile(0x00036F95, "Skyrim.esm") as Message ; _00E_Player_sArcaneFeverIncreased

@@ -90,9 +90,7 @@ Function RewardFromParty(Int aiRewardExp, Int aiCount = 0) global
 	GlobalVariable kCollected = Game.GetFormFromFile(0x0002E5AE, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalCollected
 	GlobalVariable kTotal = Game.GetFormFromFile(0x0002E5AF, "Enderal - Forgotten Stories.esm") as GlobalVariable ; _00E_FS_MysticalSymbolsGlobalTotal
 	Message kMessage = Game.GetFormFromFile(0x0002E5B1, "Enderal - Forgotten Stories.esm") as Message ; _00E_FS_Levelsystem_MysticalSymbolCollected
-	If kTotal
-		EnderalAllTogether.RewardSymbol(kCollected, kMessage, kTotal.GetValueInt(), aiRewardExp, aiCount, "END_FETCHQUEST_02", 15)
-	EndIf
+	EnderalAllTogether.RewardSymbol(kCollected, kMessage, kTotal.GetValueInt(), aiRewardExp, aiCount, "END_FETCHQUEST_02", 15)
 EndFunction
 
 ;=====================================================================================

@@ -130,9 +130,9 @@ namespace EAT::SceneLog
                             g_checkAt = clock::now() + kLeftoverDelay;
                     }
                 }
-                if (begin)
+                if (begin) {
                     SKSE::log::info("scene {:X} begins ({}, {}{})", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "");
-                else {
+                } else {
                     const auto locks = Locks();
                     SKSE::log::info("scene {:X} ends ({}, {}{}){}", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "",
                         locks.empty() ? "" : "; player: " + locks);

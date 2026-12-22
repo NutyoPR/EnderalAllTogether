@@ -56,9 +56,9 @@ namespace EAT::SharedValues
             return !IsTransient(a_key) && !a_key.starts_with("tg:");
         }
 
-        bool ValidKey(const std::string& a_key)
+        bool ValidKey(std::string_view a_key)
         {
-            return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string::npos;
+            return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@") == std::string_view::npos;
         }
 
         // a_join: part of the leader's state for this joining game, not something a party member just did.

@@ -6,7 +6,7 @@ Scriptname _00E_MQ02JesparFollowEntrigger extends ObjectReference
 ; stage 160 locks the controls and teleports Jespar to the gate on every game, so only the leader's arrival sets it
 ; (see _00E_MQ02ArkTrigger).
 
-Bool Property bIsStartBox Auto
+Bool Property bIsStartBox = False Auto
 GlobalVariable Property _00E_MQ02_TravelState Auto
 WorldSpace Property Ark Auto
 Actor Property PlayerREF Auto

@@ -45,6 +45,9 @@ Function ShareSlowTime(Bool abStart, Float afSeconds) global native
 ; True while a party member's Eye of the Storm slows this game (your own talent's end leaves the slowdown on then).
 Bool Function IsSlowedByParty() global native
 
+; True while your own Eye of the Storm runs.
+Bool Function IsSlowingParty() global native
+
 ; True for another player's character as this game shows it (talents never mark or target your partner).
 Bool Function IsOtherPlayer(Actor akActor) global native
 
@@ -383,7 +386,7 @@ Function ApplyObjective(Quest akQuest, Int aiIndex, Int aiState) global
 	EndIf
 EndFunction
 
-; The unstuck key, while guards fight you over a bounty they won't let you pay: the bounty is cleared, free. In co-op
+; The unstuck key, while guards fight you over a bounty they won't let you pay: in co-op the bounty is cleared, free;
 ; most such bounties are the mod's fault, not yours (a Dust Pit fighter that only fought you on your partner's game
 ; counted as murder here, 2026-12-21), so you don't pay for them. Cleared directly rather than through PlayerPayCrimeGold,
 ; which can move you to the faction's jail; stolen items stay with you.
@@ -395,6 +398,14 @@ Function PayBounty(Int aiFactionID) global
 	Int iBounty = kFaction.GetCrimeGold()
 	If iBounty <= 0
 		Return
+	EndIf
+	If !InCoop() ; without Skyrim Together the bounty is your own: paid, as surrendering would, if you can afford it
+		Actor kPlayer = Game.GetPlayer()
+		If kPlayer.GetGoldAmount() < iBounty
+			Debug.Notification("Enderal AllTogether: not enough gold for a bounty of " + iBounty)
+			Return
+		EndIf
+		kPlayer.RemoveItem(Game.GetFormEx(0x0000000F), iBounty, True) ; silent: our own message says it
 	EndIf
 	kFaction.SetCrimeGold(0)
 	kFaction.SetCrimeGoldViolent(0)

@@ -10,6 +10,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "GlobalSync.h"
 #include "Net.h"
 #include "Papyrus.h"
 #include "Parse.h"
@@ -97,7 +98,8 @@ namespace EAT::ObjectiveSync
             const auto key = KeyOf(a_questId, a_index);
             if (!quest->IsRunning()) {
                 auto& pending = g_pending[key];
-                if (Rank(a_state) > Rank(pending))
+                // Shown beats hidden at the same rank (completed 2 -> completed and shown 3, failed 4 -> 5).
+                if (Rank(a_state) > Rank(pending) || a_state == (pending | 1))
                     pending = a_state;
                 return;
             }
@@ -155,7 +157,12 @@ namespace EAT::ObjectiveSync
     void Poll()
     {
         const bool share = Net::HasPeers();
+        const bool awaiting = GlobalSync::AwaitingState();
+        // Waiting for the leader's state: an objective this save sets as it loads isn't sent (and stays a change, found
+        // once the wait is over, unless the leader's state replaces it).
         for (auto& watched : g_objectives) {
+            if (awaiting)
+                break;
             const std::uint8_t state = watched.objective->state.underlying();
             if (watched.last == state)
                 continue;

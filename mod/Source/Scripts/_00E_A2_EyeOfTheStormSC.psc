@@ -26,8 +26,9 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 
 	; Enderal AllTogether: a partner's Eye of the Storm adds the same ability to this player (SlowTimeWithParty). That
 	; isn't this player's own talent running: cast now, it starts as usual (the ability is already on, so it isn't
-	; added twice) and its end only ends its own part.
-	Bool bPartnerSlow = EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsSlowedByParty()
+	; added twice) and its end only ends its own part. Cast again while this player's own still runs, it doesn't start
+	; a second one: the first one's end would end the slowdown for the party while the second still ran.
+	Bool bPartnerSlow = EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsSlowedByParty() && !EnderalAllTogether.IsSlowingParty()
 	if !(PlayerREF.HasSpell(_00E_A2_EyeOfTheStormAb)) || bPartnerSlow
 		bEATOwnCast = True
 	

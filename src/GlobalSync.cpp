@@ -141,6 +141,11 @@ namespace EAT::GlobalSync
         g_lastStateChunk = {};
     }
 
+    bool AwaitingState()
+    {
+        return Awaiting();
+    }
+
     void Poll()
     {
         if (!g_inGame || Awaiting())

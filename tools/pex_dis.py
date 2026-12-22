@@ -129,7 +129,10 @@ def load(path):
             for _ in range(r.take("H")):
                 fname = s()
                 f = function(fname, state)
-                if state == "" or fname.lower() not in script.functions:
+                # The empty state's function wins over a named state's, whichever the file lists first.
+                if state == "":
+                    script.functions[fname.lower()] = f
+                else:
                     script.functions.setdefault(fname.lower(), f)
         scripts.append(script)
     return scripts[0]

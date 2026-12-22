@@ -35,6 +35,7 @@ namespace EAT::Party
         // player: with two casters, the first one ending must not speed this game up while the other's still runs.
         std::map<std::uint32_t, std::int64_t> g_slowTimeBy;  // main thread: player -> when their slowdown ends at the latest
         std::atomic<bool>                     g_slowedByParty{ false };  // !g_slowTimeBy.empty(), readable from script threads
+        std::atomic<bool>                     g_slowingParty{ false };   // this player's own Eye of the Storm runs
         constexpr std::int64_t kSlowTimeGraceMs = 3000;
         constexpr std::int64_t kMaxSlowTimeMs = 60000;
 
@@ -173,7 +174,7 @@ namespace EAT::Party
             if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot() || a_step.empty())
                 return;
             SKSE::log::info("scene step {}: the party runs it too", a_step.c_str());
-            Net::Queue(std::format("S|{}", a_step.c_str()));
+            Net::Queue(std::format("P|{}", a_step.c_str()));
         }
 
         // True the first time a scene step is claimed on this game since it loaded: the step from the leader and this
@@ -193,6 +194,7 @@ namespace EAT::Party
         // Eye of the Storm on this game: every other game slows down (or speeds up again) with it.
         void ShareSlowTime(RE::StaticFunctionTag*, bool a_start, float a_seconds)
         {
+            g_slowingParty = a_start;
             if (a_start)
                 Net::Queue(std::format("E|1|{}", static_cast<std::int64_t>((std::clamp)(a_seconds, 0.0f, 60.0f) * 1000.0f)));
             else
@@ -203,6 +205,12 @@ namespace EAT::Party
         bool IsSlowedByParty(RE::StaticFunctionTag*)
         {
             return g_slowedByParty;
+        }
+
+        // True while this player's own Eye of the Storm runs (cast again during a partner's, it mustn't start twice).
+        bool IsSlowingParty(RE::StaticFunctionTag*)
+        {
+            return g_slowingParty;
         }
 
         bool IsOtherPlayerNative(RE::StaticFunctionTag*, RE::Actor* a_actor)
@@ -346,7 +354,8 @@ namespace EAT::Party
             // them. A loading screen or the main menu: wait for the game to be in the world again.
             static constexpr std::string_view kBusyMenus[] = { "Loading Menu", "Main Menu", "Dialogue Menu", "TweenMenu", "MagicMenu",
                 "StatsMenu", "InventoryMenu", "MessageBoxMenu", "ContainerMenu", "FavoritesMenu", "Tutorial Menu", "Console", "BarterMenu",
-                "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu" };
+                "GiftMenu", "Book Menu", "Crafting Menu", "Lockpicking Menu", "MapMenu", "Journal Menu", "Sleep/Wait Menu", "Training Menu",
+                "STR Party Dialogue Menu" };
             const auto state = player->AsActorState();
             const bool busy = ui->GameIsPaused() ||
                               std::ranges::any_of(kBusyMenus, [ui](std::string_view a_menu) { return ui->IsMenuOpen(a_menu); }) ||
@@ -485,6 +494,7 @@ namespace EAT::Party
         a_vm->RegisterFunction("IsOtherPlayer", kScript, IsOtherPlayerNative, kFast);
         a_vm->RegisterFunction("ShareFrenzy", kScript, ShareFrenzy, kFast);
         a_vm->RegisterFunction("IsSlowedByParty", kScript, IsSlowedByParty, kFast);
+        a_vm->RegisterFunction("IsSlowingParty", kScript, IsSlowingParty, kFast);
         a_vm->RegisterFunction("IsDesignatedPlayer", kScript, IsDesignatedPlayer, kFast);  // a snapshot, see Net
         a_vm->RegisterFunction("ShareSceneStep", kScript, ShareSceneStep, kFast);
         a_vm->RegisterFunction("ClaimSceneStep", kScript, ClaimSceneStep, kFast);
@@ -517,6 +527,7 @@ namespace EAT::Party
         }
         g_slowTimeBy.clear();
         g_slowedByParty = false;
+        g_slowingParty = false;
         g_mountResets.clear();
         g_frenzies.clear();
         g_playerWasDown = false;
@@ -542,7 +553,7 @@ namespace EAT::Party
             RunRelease("Release");
         } else if (a_message.starts_with("T|")) {
             ReceiveTravel(a_message);
-        } else if (a_message.starts_with("S|") && a_message.size() > 2) {
+        } else if (a_message.starts_with("P|") && a_message.size() > 2) {  // not "S|": that's GlobalSync's set value
             SKSE::log::info("partner's scene step {}: running it here", a_message.substr(2));
             Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(a_message.substr(2))));
         }

@@ -77,7 +77,7 @@ namespace
             if (EAT::Net::IsReference())
                 SendState(a_sender);
         } else if (a_message.starts_with("X|") || a_message.starts_with("T|") || a_message.starts_with("W|") ||
-                   a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("S|")) {
+                   a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("P|")) {
             EAT::Party::Apply(a_sender, a_message);
         } else if (a_message.starts_with("V|")) {
             EAT::Voice::Apply(a_message);
@@ -111,6 +111,11 @@ namespace
     // Game thread, up to 60 times per second (not on the main menu or a loading screen).
     void Tick()
     {
+        // Joined a party: ask for its state before this game's own changes go out (they wait for it).
+        const bool hasPeers = EAT::Net::HasPeers();
+        if (EAT::GlobalSync::InGame() && !g_hadPeers && hasPeers && !EAT::Net::IsReference())
+            AskForState("joined a party");
+        g_hadPeers = hasPeers;
         EAT::GlobalSync::Poll();
         // Between a save's unloading and the next one's loading the player still reports the old game's state (a
         // bleedout, a pending arrival): the party's player checks wait for the new game.
@@ -126,10 +131,6 @@ namespace
         const auto leader = EAT::Net::LeaderId();
         if (g_loggedLeader.exchange(leader) != leader && leader)
             SKSE::log::info("party leader: {} (this client: {}{})", leader, EAT::Net::LocalId(), leader == EAT::Net::LocalId() ? ", leading" : "");
-        const bool hasPeers = EAT::Net::HasPeers();
-        if (EAT::GlobalSync::InGame() && !g_hadPeers && hasPeers && !EAT::Net::IsReference())
-            AskForState("joined a party");
-        g_hadPeers = hasPeers;
     }
 
     bool InWorld()

@@ -193,15 +193,18 @@ namespace EAT::Voice
 
         void Start(Line a_line)
         {
+            // Decided once per line: its other responses go with the first, so a line isn't half played when the NPC
+            // goes quiet (or its 3D loads) between two of them.
+            const auto dropRest = [&a_line] {
+                std::erase_if(g_queue, [&a_line](const Line& a_other) { return a_other.speaker == a_line.speaker && a_other.info == a_line.info && !a_other.first; });
+            };
             const auto speaker = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_line.speaker);
-            if (!speaker || !speaker->Get3D())  // not loaded here: the partner isn't near it, nothing to hear
+            if (!speaker || !speaker->Get3D()) {  // not loaded here: the partner isn't near it, nothing to hear
+                if (a_line.first)
+                    dropRest();
                 return;
+            }
             if (a_line.scene && a_line.first) {
-                // Decided once per line: its other responses go with the first, so a line isn't half played when the
-                // NPC goes quiet between two of them.
-                const auto dropRest = [&a_line] {
-                    std::erase_if(g_queue, [&a_line](const Line& a_other) { return a_other.speaker == a_line.speaker && a_other.info == a_line.info && !a_other.first; });
-                };
                 if (SpokeHereRecently(a_line.speaker, a_line.info)) {
                     dropRest();
                     return;  // this game's scene spoke it: nothing missing
@@ -256,9 +259,9 @@ namespace EAT::Voice
                 // game shares them, the one that runs the scenes' NPCs; the others play them when their own copy stays
                 // silent. Every game ran the commentator's scene and played the partner's copy at once, so a game a
                 // moment behind heard each announcement twice. Other activator lines: every game shares what it hears.
-                const bool sceneActivator = activator && IsSceneLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID));
-                const bool sceneLine = activator ? sceneActivator : InScene(npc);
-                const bool share = Net::HasPeersSnapshot() && (!sceneLine || Net::IsReferenceSnapshot());
+                // An NPC's lines outside scenes aren't shared at all: they reach the others through Skyrim Together.
+                const bool sceneLine = activator ? IsSceneLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID)) : InScene(npc);
+                const bool share = Net::HasPeersSnapshot() && (sceneLine ? Net::IsReferenceSnapshot() : activator);
                 if (share) {
                     if (activator)
                         SKSE::log::info("voice relay: {:X} says {:X}, sharing", speaker->GetFormID(), a_event->topicInfoFormID);
@@ -312,8 +315,14 @@ namespace EAT::Voice
                 response->voice.c_str() ? response->voice.c_str() : "", scene, count == 0, notBefore });
             ++count;
         }
-        while (g_queue.size() > kMaxQueued)
+        // Too much waiting (a long load): the oldest lines go, each with all its responses, so no later response plays
+        // without its first.
+        while (g_queue.size() > kMaxQueued) {
+            const auto oldest = g_queue.front();
             g_queue.pop_front();
+            while (!g_queue.empty() && !g_queue.front().first && g_queue.front().speaker == oldest.speaker && g_queue.front().info == oldest.info)
+                g_queue.pop_front();
+        }
         if (!scene)  // scene lines log when they play or why not (Start)
             SKSE::log::info("voice relay: partner's {:X} says {:X} ({} response(s))", speakerId, infoId, count);
     }

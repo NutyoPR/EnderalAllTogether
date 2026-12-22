@@ -207,6 +207,10 @@ Function ApplySharedFurniture()
 	If iLevel < 0 || iLevel == CurrentFurnitureLevel()
 		return
 	EndIf
+	; A partner bought other furniture: what this player paid for is gone, so it can't be returned for a refund.
+	If iLevel != iEATPaidLevel
+		iEATPaidLevel = 0
+	EndIf
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level01Linker, iLevel >= 1)
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level02Linker, iLevel >= 2)
 	SetLinker(_00E_Game_Playerhouse_ArkMarket_Level03Linker, iLevel >= 3)

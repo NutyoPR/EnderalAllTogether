@@ -789,7 +789,7 @@ Function EATOffer()
 		kAsk = Game.GetFormFromFile(0x80F, "EnderalAllTogether.esp") as Message ; _EAT_TavernWatchDiceMSG
 	EndIf
 	; Only when you're free: not fighting, talking, in a menu, a scene or your own game.
-	bool bFree = kAsk && (iGame == EAT_CARDS || iGame == EAT_DICE) && Game.IsMovementControlsEnabled() && !PlayerRef.IsInCombat() && !Utility.IsInMenuMode() && !UI.IsMenuOpen("Dialogue Menu") && !PlayerRef.IsOnMount()
+	bool bFree = kAsk && (iGame == EAT_CARDS || iGame == EAT_DICE) && Game.IsMovementControlsEnabled() && !PlayerRef.IsInCombat() && !Utility.IsInMenuMode() && !UI.IsMenuOpen("Dialogue Menu") && !UI.IsMenuOpen("STR Party Dialogue Menu") && !PlayerRef.IsOnMount()
 	If !bFree
 		If iGame == EAT_DICE
 			Debug.Notification("Your partner is playing Morala's Dice.")

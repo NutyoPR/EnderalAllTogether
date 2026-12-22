@@ -20,6 +20,8 @@ namespace EAT::GlobalSync
     // chunks goes quiet) or for a few seconds at most. A script changing a value as the save loads would otherwise send
     // this save's old value to the leader before the leader's state replaced it here.
     void AwaitState();
+    // True while that wait lasts (objectives wait with the globals).
+    bool AwaitingState();
 
     // Sends any value that changed on this machine since the last check.
     void Poll();

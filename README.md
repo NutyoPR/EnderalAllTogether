@@ -128,8 +128,8 @@ Requires `EnderalAllTogether.esp`.
   others can watch from the same seat, and every bet, throw and result shows as a notification.
 - Sitting down for a smoke doesn't glitch out everyone else anymore. Go green.
 - **Brawls:** your partner's fists landing on your opponent no longer count as someone jumping in.
-- **Background chatter:** NPC small talk that can't play on your game no longer restarts every frame. It restarted
-  about 15 times a second and Skyrim Together sent every restart to the party.
+- **Background chatter:** NPC small talk that gets stuck restarting (about 15 times a second, each one sent to the
+  party by Skyrim Together) now takes its usual break after ten tries. Untested.
 - Enderal's own main menu background instead of the Skyrim Together logo.
 
 ## Unstuck key
@@ -142,8 +142,8 @@ in gameplay, not in menus or chat. It:
 - stops music a broken sequence left playing (combat music that survives reloads)
 - clears leftover slowdowns, invisibility or ghost mode
 - puts other players stuck in an animation on your game back to normal
-- surrenders to guards in a bounty fight that won't end: the bounty is cleared for free (in co-op these are mostly
-  the mod's fault) and the guards stand down
+- surrenders to guards in a bounty fight that won't end: in co-op the bounty is cleared for free (these are mostly
+  the mod's fault), without Skyrim Together you pay it, and the guards stand down
 
 This is your best friend btw.
 

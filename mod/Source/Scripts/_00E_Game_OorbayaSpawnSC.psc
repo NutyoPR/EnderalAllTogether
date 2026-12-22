@@ -15,15 +15,10 @@ Event OnDeath(Actor akKiller)
 EndEvent
 
 ; Enderal AllTogether: the wild mage dies on every game, and Skyrim Together shows each game's Oorbaya on all of them:
-; one Oorbaya per player. Only one game makes it: the killer's, or the leader's when no player killed the mage.
+; one Oorbaya per player. Only the leader's game makes it. Going by the killer missed cases: a game whose copy died
+; from the owner's death report sees no killer, so it was either two Oorbayas or none.
 Bool Function SpawnsHere(Actor akKiller)
-	If !EnderalAllTogether.IsLoaded() || !EnderalAllTogether.InCoop()
-		Return True
-	EndIf
-	If akKiller == Game.GetForm(0x14) as Actor
-		Return True
-	EndIf
-	Return !EnderalAllTogether.IsOtherPlayer(akKiller) && EnderalAllTogether.IsDesignatedPlayer()
+	Return !EnderalAllTogether.IsLoaded() || !EnderalAllTogether.InCoop() || EnderalAllTogether.IsDesignatedPlayer()
 EndFunction
 
 

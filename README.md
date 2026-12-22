@@ -32,8 +32,10 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ### Your character stays yours
 - Skill books, talent tomes and memory point books only count for the player who read them.
-- Class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter and
-  Druid affinities only affect their user, not everyone else in the party.
+- Class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter,
+  Druid, Brute and Nightwolf affinities only affect their user, not everyone else in the party.
+- Werewolf powers (Howl, Transform Back, Beast Instinct, the portable laboratory) and claw hits only work for the
+  werewolf who used them. Your partner turning back no longer turns you back.
 - Wolf Blood only transforms whoever drank it. Phasmalist summons only listen to whoever summoned them.
 - Meditating no longer pulls the other player into the meditation realm with you.
 - Levels, skills, talent points and learning points are never shared. It's co-op, not one character for two people.
@@ -75,6 +77,7 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 - Eye of the Storm still slows time, on every player's game at once, and speeds back up for everyone together.
 - Eldritch Blood works on every enemy, no matter which player's game runs that enemy. Eldritch Blood never marks
   another player.
+- A wild mage leaves one Oorbaya behind, not one per player.
 - Kill moves stay off while in a party. They break both actors on the other players' games, and loading a save used to
   turn them back on.
 
@@ -102,7 +105,7 @@ Requires `EnderalAllTogether.esp`.
 | `NQ03` *Bad Vibrations* | The reward pays every player once, then it's gone for everyone. |
 | `NQ15` *The Voice from the Water* | Visions release every player, NPCs in its scenes don't freeze. |
 | `NQ17` *A Touching Effigy* | Talking paintings and statues are heard by everyone, with voice and subtitles. |
-| `NQ22` *Like Newly Born* | Pages count once. A page another player picks up disappears for you instead of being copied. |
+| `NQ22` *Like Newly Born* | Pages count once. A page another player picks up disappears for you instead of being copied. One Ishyian spirit shows up, not one per player. |
 | `NQ24` *Home, Sweet Home* | Buy a house, furnish it, it's everyone's house. Furniture bought by anyone shows up for everyone. |
 | `NQ29` *Myths and Legends* | The final fight happens on every game at the same moment, animations included, also for players who arrive late. |
 | `CQJ02` (Jespar's letter) | One messenger kid comes to the party, not one per player. |
@@ -124,6 +127,9 @@ Requires `EnderalAllTogether.esp`.
 - **Tavern games** (Battle of Treomar, Morala's Dice): one player plays and the tables lock for everyone else. The
   others can watch from the same seat, and every bet, throw and result shows as a notification.
 - Sitting down for a smoke doesn't glitch out everyone else anymore. Go green.
+- **Brawls:** your partner's fists landing on your opponent no longer count as someone jumping in.
+- **Background chatter:** NPC small talk that can't play on your game no longer restarts every frame. It restarted
+  about 15 times a second and Skyrim Together sent every restart to the party.
 - Enderal's own main menu background instead of the Skyrim Together logo.
 
 ## Unstuck key

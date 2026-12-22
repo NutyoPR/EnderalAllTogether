@@ -184,6 +184,11 @@ Report it on GitHub with your logs: `SKSE/EnderalAllTogether.log` and `Logs/Scri
 `Documents/My Games/Skyrim Special Edition`, from every player if possible. Most of these fixes exist because someone
 sent a log.
 
+**Open Papyrus Profiler says "CodeTasklet::Process is not in OpenPapyrus.pdb" on Linux.**
+Proton's symbol reader gives up on part of Open Papyrus's PDB (Windows' reader doesn't). Run
+`python3 tools/fix_openpapyrus_pdb.py <path to OpenPapyrus.pdb>` with the game closed, again after every Open Papyrus
+update. It keeps the original as `OpenPapyrus.pdb.orig`.
+
 ## Building
 Pushes build on GitHub Actions, and the artifact is the complete mod (plugin and scripts). Pushing a `v*` tag publishes
 a release. The tools to compile the patched scripts locally are in `tools/`.

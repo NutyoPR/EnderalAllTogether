@@ -165,7 +165,7 @@ This is your best friend btw.
 
 ## Known limitations
 - Some issues can only be fixed in Skyrim Together itself, for example NPCs starting a conversation with every player at
-  once. We're working on that.
+  once. We're working on that > https://github.com/NutyoPR/Nutmans-Amazing-STR-Fork .
 - Playing apart, or switching leaders mid-playthrough, isn't supported. Skyrim Together doesn't support it either.
 - Only tested on Skyrim 1.7.104 with Enderal 2.1.4.
 
@@ -204,5 +204,4 @@ helps.
 - [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG)
 - [Skyrim Together](https://github.com/tiltedphoques/TiltedEvolution) and absol89 for the plugin API
 - Dumbledor 3 Thin by GeM/FF, resized for Skyrim Together's menus with `tools/make_str_font.py`
-- [rzamidor](https://github.com/rzamidor) for co-op playtesting
 - SureAI for Enderal

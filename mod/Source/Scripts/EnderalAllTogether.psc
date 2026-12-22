@@ -5,7 +5,7 @@ Without the plugin the native functions are unbound: IsLoaded() then returns Fal
 ; True when the Enderal AllTogether plugin is installed.
 Bool Function IsLoaded() global native
 
-; Stores a value under a key and shares it with the party. Keys must not contain | = ;
+; Stores a value under a key and shares it with the party. Keys must not contain | = ; @
 Function ShareValue(String asKey, Int aiValue) global native
 
 ; The value stored under a key (yours or a party member's), or aiDefault if there is none.
@@ -116,9 +116,9 @@ Function MQ06StartVision(_00E_MQ06_Functions akMQ06) global
 		Return
 	EndIf
 	akMQ06.TurnActorsTranslucent()
-	; Stage 15 came during the vision's 2 s intro and EndVision already moved on (it sets stage 20 after removing the
-	; vision): what was just started has nothing left to end it.
-	If akMQ06.GetStageDone(20)
+	; Stage 15 came during the vision's 2 s intro: EndVision removed the vision before it was up, or is about to. What
+	; was just started has nothing left to end it.
+	If akMQ06.GetStageDone(15)
 		akMQ06._00E_MQ06_HighOneVisionLoop.Remove()
 	EndIf
 EndFunction

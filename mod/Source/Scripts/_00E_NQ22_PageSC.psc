@@ -23,9 +23,9 @@ Event OnActivate(ObjectReference akActionRef)
 
 	; EAT: when another player picks the page up, Skyrim Together replays it here with them as the
 	; activator. Only remove it: the count arrives through the synced NQ22_PagesFound, and the page is theirs.
-	If !bDone && EnderalAllTogether.IsPartner(akActionRef as Actor)
-		bDone = True
-		Self.Disable()
+	; The same if their pick is in already but the page isn't gone here yet.
+	If !bDone && (EnderalAllTogether.IsPartner(akActionRef as Actor) || (EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("nq22page:" + Self.GetFormID(), 0) == 1))
+		TakenByParty()
 		Return
 	EndIf
 
@@ -93,4 +93,5 @@ Function TakenByParty()
 		bDone = True
 		Self.Disable()
 	EndIf
+	NQ22.UpdateCurrentInstanceGlobal(NQ22_PagesFound) ; the count in the journal
 EndFunction

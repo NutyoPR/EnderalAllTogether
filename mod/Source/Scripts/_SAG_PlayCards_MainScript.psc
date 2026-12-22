@@ -681,7 +681,7 @@ Function EATHostStart(int aiGame, ObjectReference akOpponent)
 		return
 	EndIf
 	iEATHostToken = Utility.RandomInt(1, 2000000000)
-	iEATSeq = 0
+	iEATSeq = EnderalAllTogether.GetSharedValue("tg:step", 0) / 100 ; goes on from the last game: a repeated value isn't sent
 	EnderalAllTogether.ShareValue("tg:game", aiGame)
 	If akOpponent
 		EnderalAllTogether.ShareValue("tg:opp", akOpponent.GetFormID())

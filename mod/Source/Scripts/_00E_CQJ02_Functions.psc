@@ -11,6 +11,9 @@ endFunction
 Event OnUpdate()
 
 	If !EnderalAllTogether.RunsHere() ; EAT: one messenger kid for the party, from the leader's game
+		If GetCurrentStageID() == 5 ; EAT: still waiting for the kid, and this game may lead by then
+			RegisterForSingleUpdate(7)
+		EndIf
 		Return
 	EndIf
 	

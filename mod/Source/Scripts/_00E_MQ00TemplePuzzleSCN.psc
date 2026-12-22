@@ -28,6 +28,7 @@ Event OnCellAttach()
 	; EAT: a party member opened the temple: the reload logic below raises the stones here too.
 	If !MoveStone && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mq00_temple", 0) == 1
 		MoveStone = True
+		Activated = True
 	EndIf
 	RegisterForModEvent("EnderalAllTogether_Shared", "OnEnderalAllTogetherShared")
 	RaiseUnfinishedStones()

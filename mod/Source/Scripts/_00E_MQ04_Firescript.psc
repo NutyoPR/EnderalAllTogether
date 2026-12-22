@@ -27,7 +27,7 @@ EndEvent
 
 Event OnHit(ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked)
 
-	if (akAggressor == PlayerREF) && (akSource == _00E_MQ04_FeuerloescherSpell) && (bDone == False)
+	if (akAggressor == PlayerREF) && (akSource == _00E_MQ04_FeuerloescherSpell) && (bDone == False) && !STR_Destroyed ; EAT: not one the leader's timer just destroyed
 		bDone = True
 		QuestScript.SaveStone(Self, objFireRef, objLightRef)
 		If EnderalAllTogether.IsLoaded()

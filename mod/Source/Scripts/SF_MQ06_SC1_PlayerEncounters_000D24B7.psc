@@ -94,7 +94,7 @@ Function StartVision()
 		Return
 	EndIf
 	MQ06.TurnActorsTranslucent()
-	If MQ06.GetStageDone(20)
+	If MQ06.GetStageDone(15)
 		MQ06._00E_MQ06_HighOneVisionLoop.Remove()
 	EndIf
 EndFunction

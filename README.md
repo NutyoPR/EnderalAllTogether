@@ -22,8 +22,8 @@ Waves*, so you can look them up in the console (`sqv MQ04`) if something seems o
 https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ## Installation
-1. Install with your mod manager and let it **load after Skyrim Together**. It replaces Skyrim Together's menu logo and
-   its quest patch plugin, so it has to win those conflicts.
+1. Install with your mod manager and let it **load after Skyrim Together**. It replaces Skyrim Together's menu logo,
+   its font and its quest patch plugin, so it has to win those conflicts.
 2. Enable `EnderalAllTogether.esp` after `Enderal - Forgotten Stories.esm`. It's a light plugin (no load order slot).
 3. Keep `SkyrimTogetherQuestPatches.esp` enabled. Skyrim Together expects it, but the original patches a Skyrim scene
    that doesn't exist in Enderal, so this mod ships an empty one to replace it.
@@ -131,6 +131,8 @@ Requires `EnderalAllTogether.esp`.
 - **Background chatter:** NPC small talk that gets stuck restarting (about 15 times a second, each one sent to the
   party by Skyrim Together) now takes its usual break after ten tries. Untested.
 - Enderal's own main menu background instead of the Skyrim Together logo.
+- Skyrim Together's menus and name tags use Enderal's font (Dumbledor). It has no Cyrillic and few accented letters
+  beyond Western European ones: menus show those in another font, name tags show a `?`.
 
 ## Unstuck key
 Press **End** (change it in `SKSE/Plugins/EnderalAllTogether.ini`) when something still leaves you stuck. It only works
@@ -201,4 +203,5 @@ helps.
 ## Credits
 - [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG)
 - [Skyrim Together](https://github.com/tiltedphoques/TiltedEvolution) and absol89 for the plugin API
+- Dumbledor 3 Thin by GeM/FF, resized for Skyrim Together's menus with `tools/make_str_font.py`
 - SureAI for Enderal

@@ -2,7 +2,7 @@ Scriptname _00E_NQ29_Boss_Werewolf_SC extends Actor
 ; Arveldhiin the Wanderer (NQ29): at 0 health he enters bleedout and turns into a werewolf for the second phase.
 
 Spell Property AbWerewolf Auto
-Spell Property WerewolfChange_Arveldhiin Auto ; Enderal AllTogether: no longer cast, see Transform()
+Spell Property WerewolfChange_Arveldhiin Auto ; EAT: no longer cast, see Transform()
 Explosion Property PowerRacialWoodElfCommandAnimalExplosion01 Auto
 Explosion Property _00E_FS_Theriantrophist_TransEXP Auto
 Explosion Property _00E_MAGEldritchShockExplosionTeleport Auto

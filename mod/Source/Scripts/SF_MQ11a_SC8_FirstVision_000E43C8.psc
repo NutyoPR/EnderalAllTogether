@@ -83,7 +83,7 @@ EndFunction
 
 _00E_MQ11a_Functions Property MQ11a Auto
 
-; Enderal AllTogether: phase 8's end blocks both tower doors for the fight (ReanimateCorpses), and only stage 115
+; EAT: phase 8's end blocks both tower doors for the fight (ReanimateCorpses), and only stage 115
 ; (UnblockTowerDoors) opens them again. Stage 115 comes from the leader's dialogue line and reaches every game: a member
 ; whose own copy of this scene runs behind had the doors blocked after stage 115 had opened them, for good.
 Function UnblockIfOver()

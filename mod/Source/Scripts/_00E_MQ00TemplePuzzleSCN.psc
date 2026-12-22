@@ -2,9 +2,9 @@ Scriptname _00E_MQ00TemplePuzzleSCN extends ObjectReference
 ;DRSTG08AStoneSecretDoorOpenM
 
 Event OnActivate(ObjectReference akActionRef)
-		Actor PlayerRef = Game.GetForm(0x14) as Actor
+		Actor PlayerRef = Game.GetPlayer()
 		if akActionRef == PlayerRef && !Activated && (PlayerRef.GetItemCount(_00E_MQ00TempleKey) >= 1)
-				Activated = True ; Enderal AllTogether: right away, so it can't trigger twice during the sequence
+				Activated = True ; EAT: right away, so it can't trigger twice during the sequence
 				PlayerRef.RemoveItem(_00E_MQ00TempleKey, 1)
 				MoveStone = true
 				If EnderalAllTogether.IsLoaded()
@@ -31,7 +31,7 @@ Event OnLoad()
 EndEvent
 
 Event OnCellAttach()
-	; Enderal AllTogether: a party member opened the temple: the reload logic below raises the stones here too.
+	; EAT: a party member opened the temple: the reload logic below raises the stones here too.
 	If !MoveStone && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mq00_temple", 0) == 1
 		MoveStone = True
 	EndIf
@@ -49,7 +49,7 @@ Event OnCellDetach()
 	UnregisterForModEvent("EnderalAllTogether_Shared")
 EndEvent
 
-; Enderal AllTogether: a party member opened the temple while you're here. A function rather than an Event (Papyrus
+; EAT: a party member opened the temple while you're here. A function rather than an Event (Papyrus
 ; only accepts custom Event names in native scripts); the mod event calls it by name either way.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
 	If asKey == "mq00_temple" && afValue >= 1.0 && !MoveStone
@@ -114,4 +114,4 @@ Sound Property DRSStoneRotatingDiscLPM Auto
 Bool Activated = False
 Bool Count = False
 bool MoveStone
-Bool STR_Raising = False ; Enderal AllTogether
+Bool STR_Raising = False ; EAT

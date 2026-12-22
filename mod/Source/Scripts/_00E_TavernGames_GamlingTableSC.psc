@@ -20,12 +20,10 @@ EndEvent
 
 Event OnActivate(ObjectReference akActionRef)
 
-	; Enderal AllTogether: Skyrim Together replays a player's activation on the other games with their copy as the
-	; activator (sitting in the same chair there): only the player who really used the table gets its game.
-	If akActionRef != PlayerREF
-		return
+	If akActionRef != PlayerREF ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
+		Return
 	EndIf
-	; Enderal AllTogether: while a party member plays at a gambling table, the games are theirs (others can watch).
+	; EAT: while a party member plays at a gambling table, the games are theirs (others can watch).
 	_SAG_PlayCards_MainScript kWatch = Game.GetFormFromFile(0x001462FF, "Skyrim.esm") as _SAG_PlayCards_MainScript
 	If kWatch && kWatch.EATPartnerPlaying()
 		Debug.Notification("Your partner is playing at the moment. Wait until their game is over.")

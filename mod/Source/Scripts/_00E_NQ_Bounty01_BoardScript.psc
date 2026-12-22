@@ -17,7 +17,7 @@ Int iQuestDone = 0
 Event OnActivate (ObjectReference akActionRef)
   
     If ( akActionRef == game.GetPlayer() )
-        ; Enderal AllTogether: take where the bounties stand from the quest stage, which Skyrim Together shares, so this
+        ; EAT: take where the bounties stand from the quest stage, which Skyrim Together shares, so this
         ; board agrees with the party however everyone used theirs (10 = accepted, 15 = target dead, 20 = paid, +20 each).
         If NQ_Bounty01.IsRunning() && BountyScript._00E_NQ_Bounty01_Status != 10
             Int iCurrent = NQ_Bounty01.GetCurrentStageID()
@@ -32,7 +32,7 @@ Event OnActivate (ObjectReference akActionRef)
                 BountyScript._00E_NQ_Bounty01_Status = 0
             EndIf
         ElseIf !NQ_Bounty01.IsRunning() && BountyScript._00E_NQ_Bounty01_Status != 10 && NQ_Bounty01.GetCurrentStageID() >= BountyScript._00E_NQ_Bounty01_Quest01_mb_FormList.GetSize() * 20
-            ; Enderal AllTogether: a party member collected the last bounty and the quest stopped before their journal update
+            ; EAT: a party member collected the last bounty and the quest stopped before their journal update
             ; arrived here: the board is done, its last reward was paid (to them).
             iQuestDone = BountyScript._00E_NQ_Bounty01_Quest01_mb_FormList.GetSize()
             BountyScript._00E_NQ_Bounty01_Status = 10
@@ -72,7 +72,7 @@ Event OnActivate (ObjectReference akActionRef)
             Endif
         
             If EnderalAllTogether.IsLoaded()
-            	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; Enderal AllTogether: the party's journals follow
+            	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; EAT: the party's journals follow
             EndIf
             _00E_NQ_Bounty_recieveBounty_mb.Show()
             GotoState("")
@@ -166,7 +166,7 @@ Function M_two (Message chosenMessage2)                                     ;ACC
         NQ_Bounty01.SetObjectiveDisplayed(iStage)
         BountyScript._00E_NQ_Bounty01_Status = 1                            ;Bounty quest active
         If EnderalAllTogether.IsLoaded()
-        	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; Enderal AllTogether: the party's journals follow
+        	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; EAT: the party's journals follow
         EndIf
         GotoState("")
 

@@ -8,11 +8,9 @@ GlobalVariable Property _00E_DisableSkillTutorials Auto
 GlobalVariable Property _00E_Phasmalist_TankMode Auto
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Skyrim Together: STR mirrors this talent onto the caster's puppet on the other client, where it would
-	; toggle/teleport THAT player's apparition. Only the actual caster's apparition is affected.
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 	If _00E_Phasmalist_TeleportTutorialShown.GetValueInt() == 0 && _00E_DisableSkillTutorials.GetValueInt() == 0
 		_00E_Phasmalist_TeleportTutorialShown.SetValueInt(1)
 		_00E_Phasmalist_Tutorial_Teleport.ShowAsHelpMessage("_00E_Phasmalist_Tutorial_Teleport", 5, 1, 1)

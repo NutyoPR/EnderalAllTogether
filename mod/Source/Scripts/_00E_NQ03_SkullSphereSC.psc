@@ -1,9 +1,7 @@
 Scriptname _00E_NQ03_SkullSphereSC extends ObjectReference  
 
 Event OnActivate(ObjectReference akActionRef)
-	; Enderal AllTogether: Skyrim Together replays this activation on the other games with the user's copy as the
-	; activator; only the player who really used it may run it, or it would act on whoever is local there.
-	If akActionRef != Game.GetPlayer()
+	If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
 		Return
 	EndIf
 	If EATTakenByParty(False) ; a partner used it first (disabled now; deleted once the activation is over)
@@ -17,7 +15,7 @@ Event OnActivate(ObjectReference akActionRef)
 			int iButton = _00E_NQ03_MasterSkullBox.Show()
 			
 			if iButton == 0
-				; Enderal AllTogether: one use counts for everyone, once. The shared value is this game's "claimed" flag too,
+				; EAT: one use counts for everyone, once. The shared value is this game's "claimed" flag too,
 				; set before the reward, so a double click or a reconnect never pays twice; the others get the reward from
 				; EnderalAllTogether.OnShared -> RewardFromParty.
 				If EnderalAllTogether.IsLoaded()
@@ -51,7 +49,7 @@ EndEvent
 bool bInteracting = false
 bool bEATGone = false
 
-; Enderal AllTogether: a partner used the sphere. Covers a game that wasn't in the cell when it happened, and a sphere the
+; EAT: a partner used the sphere. Covers a game that wasn't in the cell when it happened, and a sphere the
 ; quest enables again later.
 Event OnLoad()
 	EATTakenByParty(True)

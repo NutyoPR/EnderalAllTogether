@@ -19,7 +19,7 @@ Auto State Marking
 		if ! rTarget || rTarget == Game.GetForm(0x14)
 			return
 		endif
-		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsOtherPlayer(rTarget) ; Enderal AllTogether: never your partner
+		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.IsOtherPlayer(rTarget) ; EAT: never your partner
 			return
 		EndIf
 		

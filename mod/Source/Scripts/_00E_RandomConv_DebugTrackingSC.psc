@@ -8,7 +8,7 @@ Scriptname _00E_RandomConv_DebugTrackingSC extends Quest Conditional
 Event OnStoryDialogue(Location akLocation, ObjectReference akActor1, ObjectReference akActor2)
 	SpamCount += 1
 
-	; Enderal AllTogether: the cooldown below used to apply only when the scene ended. In co-op one conversation quest
+	; EAT: the cooldown below used to apply only when the scene ended. In co-op one conversation quest
 	; restarted about 15 times a second for ten minutes and Skyrim Together relayed every restart (Sun Temple,
 	; 2026-12-21); its scene never ended, so the cooldown never came. Why it never ended isn't known. Past
 	; MAX_SPAM_COUNT tries, the cooldown starts here. Untested: it only helps if the story manager checks the cooldown.

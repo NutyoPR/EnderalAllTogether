@@ -49,7 +49,7 @@ function Transfer(string TransferRate, string TransferAction)
 
 	bTransferInAction = True
 		EATRestoreBalance()
-		Deposited = iEATBalance ; Enderal AllTogether: your own balance, not whatever the shared box holds right now
+		Deposited = iEATBalance ; EAT: your own balance, not whatever the shared box holds right now
 		GLBcurrent.setValue(Deposited)
 
 ;	Zinsformel **********************************************************************************************
@@ -76,7 +76,7 @@ function Transfer(string TransferRate, string TransferAction)
 			ZinsPercent = 2.8
 		endif
 					
-		Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
+		Zins = iEATBalance /100.0 *ZinsPercent ; EAT: interest on your own balance
 		if Zins > 250
 			Zins = 250
 		endif
@@ -116,7 +116,7 @@ function Transfer(string TransferRate, string TransferAction)
 						endif
 					endif
 				else
-					iMaxAmount = iEATBalance ; Enderal AllTogether: your own balance, not whatever the box holds right now
+					iMaxAmount = iEATBalance ; EAT: your own balance, not whatever the box holds right now
 					
 					if EnderalFunctions.TextInputEnabled()
 						CashFlow = (((Self as QUEST) as FORM) as UILIB_1).ShowTextInput(_00E_BankSystem_Withdraw_Comfy.GetName() + iMaxAmount + ")", iMaxAmount) as Int
@@ -179,7 +179,7 @@ function Transfer(string TransferRate, string TransferAction)
 					
 				Else
 				
-					; Enderal AllTogether: the balance in your save changes by the amount, then the box is put back to it. The
+					; EAT: the balance in your save changes by the amount, then the box is put back to it. The
 					; box itself can change while you type the amount (a partner entering the vault syncs its contents), so
 					; it is never read back as your balance.
 					if TransferAction == "Deposit"
@@ -218,7 +218,7 @@ ENDfunction
 Function ShowRootMenu()
 
 	EATRestoreBalance()
-	Deposited = iEATBalance ; Enderal AllTogether: the interest shown below goes by the current balance
+	Deposited = iEATBalance ; EAT: the interest shown below goes by the current balance
 
 	if Deposited < 100
 		ZinsPercent = 0.3
@@ -242,7 +242,7 @@ Function ShowRootMenu()
 		ZinsPercent = 2.8
 	endif
 		
-	Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
+	Zins = iEATBalance /100.0 *ZinsPercent ; EAT: interest on your own balance
 	
 	
 	if Zins > 250
@@ -266,11 +266,11 @@ Event OnUpdateGameTime()
 
 	EATRestoreBalance()
 	ZinsHistory = ZinsHistory +Zins as int 
-	iEATBalance += (zins as int) + (_00E_BankSystem_Beteiligungen.GetValue() as int) ; Enderal AllTogether: into your balance
+	iEATBalance += (zins as int) + (_00E_BankSystem_Beteiligungen.GetValue() as int) ; EAT: into your balance
 	EATRestoreBalance()
 	Transfer("null", "RecalculateZins")
 	
-	if iEATBalance != 0 ; Enderal AllTogether: your own balance
+	if iEATBalance != 0 ; EAT: your own balance
 		RegisterForSingleUpdateGameTime(24)
 		
 		If !bDoneAchievement && iEATBalance >= 100000

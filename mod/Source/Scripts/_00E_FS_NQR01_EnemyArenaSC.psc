@@ -8,7 +8,7 @@ EndEvent
 
 Event OnHit(ObjectReference akAggressor, Form akSource, Projectile akProjectile, bool abPowerAttack, bool abSneakAttack, bool abBashAttack, bool abHitBlocked)
 	
-	; Enderal AllTogether: each game ran this for the same fight and the commentator spoke on every one of them, and
+	; EAT: each game ran this for the same fight and the commentator spoke on every one of them, and
 	; Enderal AllTogether's voice relay played each game's remark on the others too. Only the leader's game, which runs
 	; the fighters, comments now; the relay brings his remarks to the party.
 	If EnderalAllTogether.IsLoaded() && !EnderalAllTogether.IsDesignatedPlayer()

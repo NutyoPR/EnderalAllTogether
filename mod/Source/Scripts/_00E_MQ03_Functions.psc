@@ -98,7 +98,7 @@ Function FadeBack()
 	Wait(1)
 	_00E_FadingGlobal.SetValueInt(1)
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareRelease() ; Enderal AllTogether: the partner's game lets go too
+		EnderalAllTogether.ShareRelease() ; EAT: the partner's game lets go too
 	EndIf
 
 EndFunction
@@ -120,7 +120,7 @@ Function GiveGoldReward()
 	Game.EnablePlayerControls()
 	Game.SetPlayerAIDriven(False)
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareRelease() ; Enderal AllTogether: the partner's game lets go too
+		EnderalAllTogether.ShareRelease() ; EAT: the partner's game lets go too
 	EndIf
 	PlayerREF.AddItem(Gold001, __Config_GoldReward)
 	PlayerREF.AddItem(_01E_TeleportrolleSonnentempel, 2, false)

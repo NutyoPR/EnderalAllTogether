@@ -24,7 +24,7 @@ Function OpenCardInterface(_00E_TavernGames_GamlingTableSC objGamblingTableRef)
         Opponent.GetReference().Enable()
     endif
     
-    EATHostStart(EAT_CARDS, Opponent.GetReference()) ; Enderal AllTogether: party members can watch
+    EATHostStart(EAT_CARDS, Opponent.GetReference()) ; EAT: party members can watch
     Commentator.Say(GenericDialogue_Gambling_StartGameTopic)
     
     Utility.Wait(5)
@@ -78,7 +78,7 @@ int Function Step01() ; place your bet
     if PlayerBet <= 0
 		FinishGameAndClearUp()
 	elseif PlayerBet > MaxBet
-		Return Step01() ; Enderal AllTogether: the bet asked again is the bet
+		Return Step01() ; EAT: the bet asked again is the bet
 	else
     PlayerPurse.EnableNoWait(true)
     OpponentBet = utility.RandomInt(PlayerBet +(-3) , PlayerBet +5)
@@ -627,7 +627,7 @@ MiscObject Property Gold001 Auto
 ObjectReference Property BeeHive Auto
 
 ;=====================================================================================
-; Enderal AllTogether: watching a party member's tavern game (Battle of Treomar here, Morala's Dice in
+; EAT: watching a party member's tavern game (Battle of Treomar here, Morala's Dice in
 ; _SAG_Activ_DiceBlackJackMainsScript). Only the player who sat down plays; the table is locked for the others while
 ; that game runs (_00E_TavernGames_GamlingTableSC).
 ; The player's game shares, through EnderalAllTogether.ShareValue:

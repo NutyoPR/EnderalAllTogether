@@ -7,7 +7,7 @@ Import _00E_TalentLibrary
 ;=====================================================================================
 
 Event OnUpdate()
-	if !STR_IsLocalTarget ; Enderal AllTogether: GetTargetActor() is None once the effect is finishing
+	if !STR_IsLocalTarget ; EAT: GetTargetActor() is None once the effect is finishing
 		return
 	endif
 
@@ -17,7 +17,7 @@ Event OnUpdate()
 EndEvent
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	STR_IsLocalTarget = (akTarget == Game.GetForm(0x14) as Actor)
+	STR_IsLocalTarget = (akTarget == Game.GetPlayer())
 	if !STR_IsLocalTarget
 		return
 	endif
@@ -32,9 +32,9 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 
 	If PlayerREF.GetItemCount(_00E_A1_FireArrowAmm) > 0
 		PlayerREF.UnequipItem(_00E_A1_FireArrowAmm)
@@ -46,7 +46,7 @@ Event OnEffectFinish(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnPlayerBowShot(Weapon akWeapon, Ammo akAmmo, float afPower, bool abSunGazing)
-	if !STR_IsLocalTarget ; Enderal AllTogether: GetTargetActor() is None once the effect is finishing
+	if !STR_IsLocalTarget ; EAT: GetTargetActor() is None once the effect is finishing
 		return
 	endif
 
@@ -63,7 +63,7 @@ Event OnPlayerBowShot(Weapon akWeapon, Ammo akAmmo, float afPower, bool abSunGaz
 EndEvent
 
 Event OnItemRemoved(Form akBaseItem, int aiItemCount, ObjectReference akItemReference, ObjectReference akDestContainer)
-	if !STR_IsLocalTarget ; Enderal AllTogether: GetTargetActor() is None once the effect is finishing
+	if !STR_IsLocalTarget ; EAT: GetTargetActor() is None once the effect is finishing
 		return
 	endif
 	If akItemReference && ! akDestContainer

@@ -31,13 +31,13 @@ Event OnHit(ObjectReference akAggressor, Form akSource, Projectile akProjectile,
 		bDone = True
 		QuestScript.SaveStone(Self, objFireRef, objLightRef)
 		If EnderalAllTogether.IsLoaded()
-			EnderalAllTogether.ShareValue("mq04stone:" + Self.GetFormID(), 1) ; Enderal AllTogether: saved for the party too
+			EnderalAllTogether.ShareValue("mq04stone:" + Self.GetFormID(), 1) ; EAT: saved for the party too
 		EndIf
 	EndIf
 
 EndEvent
 
-; Enderal AllTogether: a party member saved this stone. The same as saving it here, so the counters agree and the
+; EAT: a party member saved this stone. The same as saving it here, so the counters agree and the
 ; destruction timer skips it on every game. Only while the minigame is running.
 Function SavedByParty()
 	Int iStage = QuestScript.GetCurrentStageID()
@@ -47,7 +47,7 @@ Function SavedByParty()
 	EndIf
 EndFunction
 
-; Enderal AllTogether: the designated player's timer destroyed this stone (see MQ03_Functions.OnUpdate).
+; EAT: the designated player's timer destroyed this stone (see MQ03_Functions.OnUpdate).
 Function DestroyedByParty()
 	Int iStage = QuestScript.GetCurrentStageID()
 	If iStage >= 50 && iStage < 60
@@ -57,7 +57,7 @@ EndFunction
 
 Event OnActivate(ObjectReference akActionRef)
 
-	; Enderal AllTogether: the stone destroys itself by activation, which Skyrim Together also replays on the other games:
+	; EAT: the stone destroys itself by activation, which Skyrim Together also replays on the other games:
 	; destroy it once, and never once it was saved
 	if akActionRef == Self && !STR_Destroyed && !bDone
 		STR_Destroyed = True
@@ -99,4 +99,4 @@ ImageSpaceModifier Property _00E_MQ03FireISM Auto
 Spell Property _00E_MQ04_FeuerloescherSpell Auto
 
 Explosion Property _00E_GiantShockExplosionHarmless Auto
-Bool STR_Destroyed = False ; Enderal AllTogether
+Bool STR_Destroyed = False ; EAT

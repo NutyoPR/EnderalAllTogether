@@ -17,7 +17,7 @@ Event OnActivate(ObjectReference akActionRef)
 		DoOnce = True
 	EndIf
 
-	; Enderal AllTogether: not if a party member's take of it is already in, on its way to removing it here (their
+	; EAT: not if a party member's take of it is already in, on its way to removing it here (their
 	; reward comes with it, RewardFromParty).
 	if akActionRef == Game.GetPlayer() && !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mystsym:" + Self.GetFormID(), -1) >= 0)
 
@@ -36,7 +36,7 @@ Event OnActivate(ObjectReference akActionRef)
 			Steam.UnlockAchievement("END_FETCHQUEST_02")
 		EndIf
 
-		; Enderal AllTogether: the symbol is gone for the party, and each party member gets the same reward
+		; EAT: the symbol is gone for the party, and each party member gets the same reward
 		; (EnderalAllTogether.OnShared -> RewardFromParty). The count comes with it (count * 100000 + EP): the synced
 		; _00E_FS_MysticalSymbolsGlobalCollected can arrive a moment later.
 		If EnderalAllTogether.IsLoaded()
@@ -49,7 +49,7 @@ endEvent
 
 event OnLoad()
 
-	; Enderal AllTogether: a party member took this symbol while you were elsewhere
+	; EAT: a party member took this symbol while you were elsewhere
 	If !DoOnce && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mystsym:" + Self.GetFormID(), -1) >= 0
 		TakenByParty()
 		Return

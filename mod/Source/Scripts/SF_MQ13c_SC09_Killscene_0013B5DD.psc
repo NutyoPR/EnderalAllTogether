@@ -70,7 +70,7 @@ EndFunction
 
 _00E_MQ13c_Functions Property MQ13c Auto
 
-; Enderal AllTogether: phase 5's start launches the capsule (PlayLaunchSequence): the player turns ghost, is slid 15,000
+; EAT: phase 5's start launches the capsule (PlayLaunchSequence): the player turns ghost, is slid 15,000
 ; units down and faded to white, and the sequence ends by setting stage 125 (EnableCrashSite: moves everyone to the crash
 ; site and ends the ghost mode). The leader's game sets stage 125 and it reaches every game, so a member whose own copy of
 ; the scene runs behind was already at the crash site when their launch started: ghost for good, slid under the ground,

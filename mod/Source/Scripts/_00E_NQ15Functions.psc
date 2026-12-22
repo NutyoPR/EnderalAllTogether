@@ -30,7 +30,7 @@ Function InitMeldorScene()
 	Wait(1.5)
 	FadeToBlackHoldImod.ApplyCrossFade()
 	Wait(1.0)
-	; Enderal AllTogether: in a party every game runs this; only one moves the NPCs and starts the scene, so Meldor
+	; EAT: in a party every game runs this; only one moves the NPCs and starts the scene, so Meldor
 	; isn't placed twice and left frozen. Without the plugin IsLoaded() is False and this behaves as before.
 	Bool bPlacesNPCs = !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
 	If bPlacesNPCs
@@ -112,7 +112,7 @@ EndFunction
 
 Function SetUpMeldorScene()
 
-	; Enderal AllTogether: one game moves Meldor and starts the scene (see InitMeldorScene).
+	; EAT: one game moves Meldor and starts the scene (see InitMeldorScene).
 	If !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
 		NQ15Soeldner.EnableNoWait()
 		MeldorRef.Enable()

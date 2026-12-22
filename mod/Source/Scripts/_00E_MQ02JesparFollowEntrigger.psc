@@ -1,6 +1,6 @@
 Scriptname _00E_MQ02JesparFollowEntrigger extends ObjectReference
 
-; Enderal AllTogether: the road boxes of the walk to Ark. Each game keeps its own _00E_MQ02_TravelState for its own
+; EAT: the road boxes of the walk to Ark. Each game keeps its own _00E_MQ02_TravelState for its own
 ; player, which is left as it is: Jespar follows whichever game owns him in Skyrim Together (the leader while they are
 ; near him), and if he's handed to a partner, that partner's own state is the right one. Only the Ark branch changed:
 ; stage 160 locks the controls and teleports Jespar to the gate on every game, so only the leader's arrival sets it

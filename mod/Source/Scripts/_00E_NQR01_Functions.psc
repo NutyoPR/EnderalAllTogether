@@ -315,7 +315,7 @@ Function StartArenaCombat(Formlist flEnemies)
 
 		iIndex -= 1
 		Actor akEnemy = flEnemies.GetAt(iIndex) as Actor
-		; Enderal AllTogether: a fighter only fights you on the game that runs it (the leader's). On the others it isn't
+		; EAT: a fighter only fights you on the game that runs it (the leader's). On the others it isn't
 		; hostile, so hurting or killing it there was a crime: a member got a murder bounty of 1000 in this fight
 		; (2026-12-21). Without a crime faction there's no one to report it to. The fighters are disabled after the fight.
 		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && !EnderalAllTogether.IsDesignatedPlayer()
@@ -575,7 +575,7 @@ Function TharaelAppearInArena()
 	_00E_NQR01_Battle05_Parent.SetGhost(False)
 	_00E_NQR01_Battle05_Parent.GetActorBase().SetEssential(False)
 	_00E_NQR01_Battle05_Parent.Kill(_00E_SC_TharaelREF)
-	; Enderal AllTogether: the beast is essential until the line above. On a member's game this scene can still be a
+	; EAT: the beast is essential until the line above. On a member's game this scene can still be a
 	; phase behind, so Skyrim Together's own death couldn't kill its copy there and it fought on after the cutscene
 	; (2026-12-21). The leader's game shares the death and the others kill their copy too (ApplySharedDeath).
 	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && EnderalAllTogether.IsDesignatedPlayer()

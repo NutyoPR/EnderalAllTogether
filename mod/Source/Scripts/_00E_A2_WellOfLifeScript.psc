@@ -8,7 +8,7 @@ Import _00E_TalentLibrary
 ;=====================================================================================
 
 Event OnEnterBleedout()
-	if GetTargetActor() != Game.GetForm(0x14) as Actor
+	if GetTargetActor() != Game.GetPlayer()
 		return
 	endif
 
@@ -19,7 +19,7 @@ Event OnEnterBleedout()
 EndEvent
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	STR_IsLocalTarget = (akTarget == Game.GetForm(0x14) as Actor)
+	STR_IsLocalTarget = (akTarget == Game.GetPlayer())
 	if !STR_IsLocalTarget
 		return
 	endif
@@ -33,9 +33,9 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 
 	AudioCategorySFXDeath.UnMute()
 	PlayerREF.GetActorBase().SetEssential(False)

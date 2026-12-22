@@ -5,9 +5,7 @@ Event OnInit()
 EndEvent
 
 EVENT onActivate(ObjectReference akActionRef)
-	; Enderal AllTogether: Skyrim Together replays this activation on the other games with the user's copy as the
-	; activator; only the player who really used it may run it, or it would act on whoever is local there.
-	If akActionRef != Game.GetPlayer()
+	If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
 		Return
 	EndIf
 

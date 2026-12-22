@@ -21,11 +21,7 @@ Event OnActivate(ObjectReference akActionRef)
 		Actor akActor = akActionRef as Actor
 		Activate(akActor, True)
 
-		; Enderal AllTogether: Skyrim Together replays a player's activation on the other games, with that player's
-		; character as the activator. The chain still moves there, but the rest is about whoever pulled it: the partner's
-		; game took the partner's controls for 15 s, or showed them "nothing happens". The stage the puller's game sets
-		; reaches everyone.
-		If akActionRef != Game.GetPlayer()
+		If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
 			Return
 		EndIf
 

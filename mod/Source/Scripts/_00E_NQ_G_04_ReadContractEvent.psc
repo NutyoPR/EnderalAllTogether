@@ -1,8 +1,7 @@
 Scriptname _00E_NQ_G_04_ReadContractEvent extends ObjectReference  
 
 Event OnRead()
-	; Enderal AllTogether: Skyrim Souls / unpaused menus keep the game running while you read; wait until
-	; the book is closed, as in vanilla. A second read during the wait is ignored, so nothing runs twice.
+	; EAT: unpaused menus run this while you read: wait for the book to close, once
 	If STR_ReadPending
 		Return
 	EndIf
@@ -23,4 +22,4 @@ bool bDone
 
 _00E_NQ_G_04_Functions Property NQ_G_04 Auto
 
-Bool STR_ReadPending = False ; Enderal AllTogether
+Bool STR_ReadPending = False ; EAT

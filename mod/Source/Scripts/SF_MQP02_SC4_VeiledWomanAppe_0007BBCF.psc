@@ -41,7 +41,7 @@ EndFunction
 
 _00E_MQP02_Functions Property MQP02 Auto
 
-; Enderal AllTogether: phases 2 and 5 hand the player to the AI (PlayerAIWalk: controls off, walked by a package), and only
+; EAT: phases 2 and 5 hand the player to the AI (PlayerAIWalk: controls off, walked by a package), and only
 ; stage 105 (RocioKillPlayer) gives the controls back. Stage 105 comes from a line in the next scene, on the leader's game,
 ; and reaches every game: a member whose own copy of this scene runs behind was put back on the AI walk after stage 105
 ; had freed them, and stayed on it. The walk itself still runs as before; it is only ended when the party is past it.

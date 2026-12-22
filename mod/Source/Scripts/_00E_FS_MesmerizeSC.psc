@@ -5,9 +5,7 @@ Scriptname _00E_FS_MesmerizeSC extends ActiveMagicEffect
 ;=====================================================================================
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Enderal AllTogether: Skyrim Together copies this to the other games (effect on the player's copy, or a replayed
-	; activation); only the player it's really for may run it, or it would act on whoever is local there.
-	If akCaster != Game.GetForm(0x14) as Actor
+	If akCaster != Game.GetPlayer() ; EAT: only on the caster's game, not where Skyrim Together replays it
 		Return
 	EndIf
 
@@ -38,9 +36,7 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	; Enderal AllTogether: Skyrim Together copies this to the other games (effect on the player's copy, or a replayed
-	; activation); only the player it's really for may run it, or it would act on whoever is local there.
-	If akCaster != Game.GetForm(0x14) as Actor
+	If akCaster != Game.GetPlayer() ; EAT: only on the caster's game, not where Skyrim Together replays it
 		Return
 	EndIf
 

@@ -6,9 +6,9 @@ endevent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
 
-	If akCaster != PlayerREF
-		return
-	endif
+	If akCaster != PlayerREF ; EAT: only on the caster's game, not where Skyrim Together replays it
+		Return
+	EndIf
 	
 	fMagnitude -= PlayerREF.GetActorValue("LastFlattered")
 	
@@ -17,7 +17,7 @@ Event OnEffectFinish(Actor akTarget, Actor akCaster)
 	EndIf
 
 	PlayerREF.ModActorValue("LastFlattered", -fMagnitude)
-	; Enderal AllTogether: arcane fever stops at 100 (Overwhelming Arcane Fever, _00E_EPUpdateFunctions).
+	; EAT: arcane fever stops at 100 (Overwhelming Arcane Fever, _00E_EPUpdateFunctions).
 	float fOver = -PlayerREF.GetActorValue("LastFlattered") - 100.0
 	If fOver > 0.0
 		PlayerREF.ModActorValue("LastFlattered", fOver)

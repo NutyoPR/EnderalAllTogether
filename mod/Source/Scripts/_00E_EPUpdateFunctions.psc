@@ -141,7 +141,7 @@ State RealPlayer
 		; Arcane fever management
 		Int iArcaneFever = -1*(Player.GetActorValue("LastFlattered")) as Int
 
-		; Enderal AllTogether: 100 fever no longer kills you. In co-op you respawn instead of reloading, and isdead then
+		; EAT: 100 fever no longer kills you. In co-op you respawn instead of reloading, and isdead then
 		; stayed True: the fever stages, warnings and death all stopped and the fever kept climbing. Now 100 gives the
 		; Overwhelming Arcane Fever ability (EnderalAllTogether.esp, see make_esp.py) until the fever drops below 100.
 		If isdead ; a save where the old fever death already ran
@@ -354,7 +354,7 @@ Sound Property UILevelUp Auto
 bool isdead
 
 ;=====================================================================================
-; Enderal AllTogether: Overwhelming Arcane Fever (fever 100 or more) instead of death.
+; EAT: Overwhelming Arcane Fever (fever 100 or more) instead of death.
 ;=====================================================================================
 
 Function EATFeverOverwhelmed(bool abOn, bool abLoaded)

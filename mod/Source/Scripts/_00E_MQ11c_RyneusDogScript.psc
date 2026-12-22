@@ -1,7 +1,7 @@
 Scriptname _00E_MQ11c_RyneusDogScript extends ReferenceAlias  
 
 Event OnActivate(ObjectReference akActionRef)
-	; Enderal AllTogether: Skyrim Together replays this activation on the other games with the user's copy as the
+	; EAT: Skyrim Together replays this activation on the other games with the user's copy as the
 	; activator; only the player who really used it may run it, or it would act on whoever is local there. A partner
 	; who used it takes the teddy for everyone: the dog changes and the container empties here too, without the stage
 	; (Skyrim Together syncs it, and may already have: 125) and without the teddy (only the user gets it).
@@ -31,7 +31,7 @@ EndIf
 
 EndEvent
 
-; Enderal AllTogether: the teddy is gone on this game too. Also when the dog loads later (a partner took it while this
+; EAT: the teddy is gone on this game too. Also when the dog loads later (a partner took it while this
 ; game wasn't there, or the NPC's owner game put the old outfit back).
 Event OnLoad()
 	If EnderalAllTogether.IsLoaded() && MQ11c.GetCurrentStageID() >= 125

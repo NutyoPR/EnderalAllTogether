@@ -31,7 +31,10 @@ Event OnRaceSwitchComplete()
 	If !EnderalAllTogether.IsLoaded() || (Self.GetRace() != WerewolfRace && Self.GetRace() != WerewolfBeastRace)
 		Return
 	EndIf
-	If EnderalAllTogether.RunsHere() && EnderalAllTogether.InCoop()
+	If !EnderalAllTogether.RunsHere()
+		bTransformed = True
+		bTransformedFinished = True
+	ElseIf EnderalAllTogether.InCoop()
 		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), Self.GetRace().GetFormID())
 	EndIf
 	EnderalAllTogether.ApplySharedDeath(Self, False)
@@ -46,8 +49,9 @@ EndEvent
 
 Event OnEnterBleedout()
 
-	; a member's copy: the leader's game transforms her (see the notes at the top)
+	; a member's copy: the leader's game transforms her (see the notes at the top), only her scene waits for this
 	If !EnderalAllTogether.RunsHere()
+		bTransformed = True
 		Return
 	EndIf
 

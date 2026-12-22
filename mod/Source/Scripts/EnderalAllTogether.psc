@@ -287,7 +287,12 @@ Function ApplyShared(String asKey, Int aiValue, Bool abJoin) global
 			_00E_NQ03_SkullSphereSC.RewardFromParty()
 		EndIf
 	ElseIf StringUtil.Find(asKey, "npcrace:") == 0 ; an NPC changed race on a party member's game (a boss's second phase)
-		ApplySharedRace(KeyForm(asKey) as Actor)
+		Actor kActor = KeyForm(asKey) as Actor
+		If aiValue != 0
+			ApplySharedRace(kActor)
+		ElseIf kActor && !kActor.IsDead() && kActor.GetRace() != kActor.GetActorBase().GetRace()
+			kActor.SetRace() ; the leader starts the fight over: back to the first phase's form
+		EndIf
 	ElseIf StringUtil.Find(asKey, "npcdead:") == 0 && aiValue == 1 ; an NPC died on a party member's game (a boss's second phase)
 		ApplySharedDeath(KeyForm(asKey) as Actor)
 	ElseIf StringUtil.Find(asKey, "magsym:") == 0 && aiValue >= 0 ; a party member took a magical symbol (value: count * 100000 + its EP)

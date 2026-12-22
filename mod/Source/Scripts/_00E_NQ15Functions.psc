@@ -125,8 +125,8 @@ EndFunction
 
 Function PortWoman()
 
-	if Player == NONE
-		Player.ForceRefTo(Game.GetForm(0x00000014) as Actor)
+	if Player && !Player.GetReference() ; EAT: Enderal bug fix, upstream checked the alias itself and called it on None
+		Player.ForceRefTo(Game.GetPlayer())
 	EndIf
 
 	NQ15Woman.Enable()

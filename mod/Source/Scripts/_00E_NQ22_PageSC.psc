@@ -23,7 +23,7 @@ Event OnActivate(ObjectReference akActionRef)
 
 	; EAT: when another player picks the page up, Skyrim Together replays it here with them as the
 	; activator. Only remove it: the count arrives through the synced NQ22_PagesFound, and the page is theirs.
-	If !bDone && akActionRef != Game.GetPlayer() && (akActionRef as Actor)
+	If !bDone && EnderalAllTogether.IsPartner(akActionRef as Actor)
 		bDone = True
 		Self.Disable()
 		Return

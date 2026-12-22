@@ -331,7 +331,7 @@ EndFunction
 ; "npcrace:<actor form ID>" = <race form ID>, and every game puts its copy into that race. An actor that isn't loaded is
 ; left to its OnLoad, which calls this with abCheckLoaded False (Is3DLoaded can still be False there).
 Function ApplySharedRace(Actor akActor, Bool abCheckLoaded = True) global
-	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
+	If !IsLoaded() || !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
 		Return
 	EndIf
 	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
@@ -346,7 +346,7 @@ EndFunction
 ; OnLoad. A shared race it doesn't have yet comes first, so it doesn't die in its old form: the NPC's
 ; OnRaceSwitchComplete then calls this again (as Arveldhiin's does).
 Function ApplySharedDeath(Actor akActor, Bool abCheckLoaded = True) global
-	If !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded()) || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
+	If !IsLoaded() || !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded()) || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
 		Return
 	EndIf
 	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race

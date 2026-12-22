@@ -18,9 +18,7 @@ EndEvent
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
 
-	; EAT: only the caster's own game runs the talent (on the others this effect can land on their copy
-	; of the caster, and would play the sound and the explosion on them).
-	If akCaster != PlayerREF ; EAT: only on the caster's game, not where Skyrim Together replays it
+	If akCaster != PlayerREF ; EAT: only on the caster's game, not where Skyrim Together replays it (sound, explosion)
 		Return
 	EndIf
 

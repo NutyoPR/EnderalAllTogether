@@ -142,6 +142,6 @@ Sound property _00E_A1_FireArrowIgniteSound Auto
 
 Spell Property _00E_A1_FireArrowSP Auto
 
-; Skyrim Together: STR mirrors this effect onto the caster's puppet on other clients. This flag marks
-; whether this copy runs on the local player; every event is skipped for the puppet's copy.
+; EAT: Skyrim Together copies this effect onto the caster's character on the other games. True when this copy is on
+; this game's own player; every event skips the other copies.
 Bool STR_IsLocalTarget = False

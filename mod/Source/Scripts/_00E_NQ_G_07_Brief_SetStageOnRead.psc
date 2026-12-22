@@ -22,6 +22,10 @@ EndEvent
 
 Event OnActivate(ObjectReference akActionRef)
 
+	If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
+		Return
+	EndIf
+
     if NQ_G_07Dijaam.GetCurrentStageID() >= 130
         ; The letter should not be enabled at this point to begin
         ; with!

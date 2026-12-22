@@ -16,7 +16,7 @@ Auto State Marking
 		
 		Actor rTarget = Game.GetCurrentCrosshairRef() as Actor
 		
-		if ! rTarget || rTarget == Game.GetForm(0x14)
+		if ! rTarget || rTarget == Game.GetPlayer()
 			return
 		endif
 		If EnderalAllTogether.IsPartner(rTarget) ; EAT: never your partner

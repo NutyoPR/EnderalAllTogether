@@ -163,10 +163,10 @@ EndFunction
 
 
 ;=====================================================================================
-;              Enderal AllTogether: shared house furniture
+;              EAT: shared house furniture
 ;=====================================================================================
 ; Skyrim Together doesn't sync which furniture a house has. Purchases are shared with the party through the
-; Enderal AllTogether plugin, and every player's board applies the shared level when the house loads (or live,
+; EnderalAllTogether plugin, and every player's board applies the shared level when the house loads (or live,
 ; if it is loaded). Without the plugin nothing here does anything.
 
 Int iEATPaidLevel ; the furniture level bought on this board in this save (EAT)

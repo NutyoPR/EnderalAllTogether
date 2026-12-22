@@ -770,7 +770,7 @@ Function EATOnShared(String asKey, int aiValue)
 		If EATPartnerPlaying()
 			EATNotify(aiValue % 100)
 		EndIf
-	ElseIf StringUtil.Find(asKey, "tg:g") == 0
+	ElseIf StringUtil.Find(asKey, "tg:g") == 0 && asKey != "tg:game" ; tg:g<group>, not the game's own key
 		If bEATWatching
 			EATMirror(StringUtil.Substring(asKey, 4) as int, aiValue - 1)
 		EndIf
@@ -989,7 +989,7 @@ Function EATHideOthers(bool abHide)
 		While n > 0
 			n -= 1
 			Actor kActor = kCell.GetNthRef(n, 62) as Actor
-			If kActor && kActor != PlayerRef && kActor.IsEnabled() && EnderalAllTogether.IsOtherPlayer(kActor)
+			If kActor && kActor != PlayerRef && kActor.IsEnabled() && EnderalAllTogether.IsPartner(kActor)
 				int i = kEATHidden.Find(kActor)
 				If i < 0
 					i = kEATHidden.Find(None)

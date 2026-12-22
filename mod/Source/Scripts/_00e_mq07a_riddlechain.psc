@@ -21,7 +21,7 @@ Event OnActivate(ObjectReference akActionRef)
 		Actor akActor = akActionRef as Actor
 		Activate(akActor, True)
 
-		If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
+		If akActionRef != Game.GetPlayer() ; EAT: the chain pulls on every game (above), the rest is only the puller's
 			Return
 		EndIf
 

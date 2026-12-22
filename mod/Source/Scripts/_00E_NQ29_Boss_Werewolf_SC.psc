@@ -122,8 +122,8 @@ Function SwapRace()
 		Return
 	EndIf
 	Self.SetRace(kWerewolf)
-	; only the game that swapped him shares it, not the ones it reached
-	If EnderalAllTogether.IsLoaded()
+	; only the game that swapped him shares it, not the ones it reached; in co-op only, like his death (ShareDeath)
+	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop()
 		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), kWerewolf.GetFormID())
 	EndIf
 EndFunction

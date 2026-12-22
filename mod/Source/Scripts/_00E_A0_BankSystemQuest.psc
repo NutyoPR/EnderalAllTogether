@@ -289,7 +289,7 @@ ENDevent
 
 ; The bank keeps your gold as items in a deposit box in the Ark bank vault. Skyrim Together syncs container contents
 ; when a player enters a cell, and whoever enters first decides them for everyone, so the box could be emptied by a
-; partner's game (a 2500 gold deposit vanished). Your balance is now kept in your own save, and the box is put back to
+; partner's game. Your balance is now kept in your own save, and the box is put back to
 ; it before the bank reads it. Gold is personal in Skyrim Together, so the bank account is too.
 ; Deposits, withdrawals and interest change this balance; the box only mirrors it.
 int iEATBalance = -1 ; -1: not recorded yet (a save older than this)

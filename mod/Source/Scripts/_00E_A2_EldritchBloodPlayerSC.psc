@@ -46,8 +46,8 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 		EndIf
 		Dispel()
 	Elseif _00E_A2_EldritchBloodGlobal.GetValueInt() == 2
-		; EAT: an older build never ran the AddEffect state, so a save can hold the selection mode
-		; forever (global stuck at 2, selection ability still on). A normal AddEffect ends within a moment.
+		; EAT: a save can hold the selection mode forever (global stuck at 2, selection ability still on) if
+		; the AddEffect state never ran. A normal AddEffect ends within a moment.
 		bEATEndingCast = True
 		Wait(2.0)
 		If _00E_A2_EldritchBloodGlobal.GetValueInt() == 2 && PlayerREF.HasSpell(_00E_A2_EldritchBloodAbSelectionSP)
@@ -441,6 +441,6 @@ Sound Property MAGConjurePortal Auto
 ImageSpaceModifier Property _00E_A2_EldritchBloodSelectionIntroIMOD Auto
 ImageSpaceModifier Property _00E_A2_EldritchBloodSelectionHoldIMOD Auto
 
-; Skyrim Together: STR mirrors this effect onto the caster's puppet on other clients. This flag marks
-; whether this copy runs on the local player; every event is skipped for the puppet's copy.
+; EAT: Skyrim Together copies this effect onto the caster's character on the other games. True when this copy is on
+; this game's own player; every event skips the other copies.
 Bool STR_IsLocalTarget = False

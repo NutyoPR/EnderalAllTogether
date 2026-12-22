@@ -14,7 +14,6 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 	_00E_VisionControl kControl = _00E_PlayerFunctions.GetVisionControl()
 	; The healed target's glow shows on every game the beam hits it.
 	kControl.EATHealHit(akTarget)
-	; Only the caster's own game counts the fever.
 	If akCaster != PlayerREF ; EAT: only on the caster's game, not where Skyrim Together replays it
 		Return
 	EndIf

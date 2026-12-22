@@ -204,4 +204,5 @@ helps.
 - [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG)
 - [Skyrim Together](https://github.com/tiltedphoques/TiltedEvolution) and absol89 for the plugin API
 - Dumbledor 3 Thin by GeM/FF, resized for Skyrim Together's menus with `tools/make_str_font.py`
+- [rzamidor](https://github.com/rzamidor) for co-op playtesting
 - SureAI for Enderal

@@ -65,7 +65,7 @@ Function StopTryingEnableBarrier()
 	EndIf
 EndFunction
 
-; Enderal AllTogether: starting the fight with Adila (StartCombatAdila) blocks and locks the escape door, and only stage 250
+; EAT: starting the fight with Adila (StartCombatAdila) blocks and locks the escape door, and only stage 250
 ; (CompleteEverything) opens it again. Stage 250 comes from the leader's game and reaches every game: a member whose own
 ; copy of this scene runs behind had the door shut after stage 250 had opened it, for good.
 Function UnblockIfOver()

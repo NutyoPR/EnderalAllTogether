@@ -7,9 +7,7 @@ Scriptname _00E_NQ22_Functions extends Quest
 Function SpawnEnemy()
  
 	NQ22_IshyianSpiritSpawnMarker.PlaceAtMe(FXDragonPriestLargeExplosion)
-	; Enderal AllTogether: the stage that calls this runs on every game, and Skyrim Together shows each game's spawn
-	; on all of them: one Ishyian spirit per player. Only the leader's game makes him (and runs his battle scene).
-	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && !EnderalAllTogether.IsDesignatedPlayer()
+	If !EnderalAllTogether.RunsHere() ; EAT: one spirit for the party, from the leader's game
 		Return
 	EndIf
 	Actor IshyianSpiritRef = NQ22_IshyianSpiritSpawnMarker.PlaceActorAtMe(_00E_NQ22_IshyianSpirit, 1)

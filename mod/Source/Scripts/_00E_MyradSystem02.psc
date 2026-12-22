@@ -156,9 +156,9 @@ Function PortPlayer(ObjectReference Destination)
 
 	PlayerRef.RemoveItem(Gold001, MyradTripPrice.GetValue() as int)
 	
-	; Enderal AllTogether: the flight moves and animates the Myrad, which only the leader's game controls; on the others
+	; EAT: the flight moves and animates the Myrad, which only the leader's game controls; on the others
 	; it would fight the leader's game over the Myrad. Party members get the fade and the trip without the flight.
-	Bool bFlight = akCurrentMyrad != None && (!EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer())
+	Bool bFlight = akCurrentMyrad != None && EnderalAllTogether.RunsHere()
 	if bFlight
 		CallFlightAnimation(akCurrentMyrad)
 	endif
@@ -169,7 +169,7 @@ Function PortPlayer(ObjectReference Destination)
 	FadeToBlackHoldImod.ApplyCrossFade()
 	Wait(0.5)
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareTravel(Destination) ; Enderal AllTogether: the party loads the destination with you
+		EnderalAllTogether.ShareTravel(Destination) ; EAT: the party loads the destination with you
 	EndIf
 	PlayerRef.MoveTo(Destination)
 	Wait(0.5)
@@ -177,7 +177,7 @@ Function PortPlayer(ObjectReference Destination)
 	if bFlight
 		ResetMyradAndPlayer(akCurrentMyrad)
 		If EnderalAllTogether.IsLoaded()
-			EnderalAllTogether.ShareMountReset() ; Enderal AllTogether: end the flight on the partner's copy of you too
+			EnderalAllTogether.ShareMountReset() ; EAT: end the flight on the partner's copy of you too
 		EndIf
 	endif
 	

@@ -29,7 +29,7 @@ Event OnDeath(Actor akKiller)
     NQ_Bounty01.SetObjectiveDisplayed(iStage)		;Show Objective
     BountyScript._00E_NQ_Bounty01_Status = 2		;Unlock bounty board to receive your gold
     If EnderalAllTogether.IsLoaded()
-    	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; Enderal AllTogether: the party's journals follow
+    	EnderalAllTogether.ShareValue("bounty:" + NQ_Bounty01.GetFormID(), iStage) ; EAT: the party's journals follow
     EndIf
 EndEvent
 

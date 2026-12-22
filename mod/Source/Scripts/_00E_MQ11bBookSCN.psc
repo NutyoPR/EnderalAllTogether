@@ -20,15 +20,12 @@ Function UpdateMQ11b()
 EndFunction
 
 Event OnRead()
-	; Enderal AllTogether: Skyrim Souls / unpaused menus keep the game running while you read; wait until
-	; the book is closed, as in vanilla. A second read during the wait is ignored, so nothing runs twice.
+	; EAT: wait for the book to close, once (unpaused menus run this while you read)
 	If STR_ReadPending
 		Return
 	EndIf
 	STR_ReadPending = True
-	While UI.IsMenuOpen("Book Menu")
-		Utility.WaitMenuMode(0.2)
-	EndWhile
+	EnderalAllTogether.WaitForBookClosed()
 	STR_ReadPending = False
 
     UpdateMQ11b()
@@ -46,4 +43,4 @@ Quest Property MQ11b Auto
 Int Property Objective Auto 
 Bool DoOnce = False
 
-Bool STR_ReadPending = False ; Enderal AllTogether
+Bool STR_ReadPending = False ; EAT

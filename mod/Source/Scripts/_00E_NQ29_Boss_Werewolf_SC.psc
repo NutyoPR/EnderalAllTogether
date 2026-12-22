@@ -2,7 +2,7 @@ Scriptname _00E_NQ29_Boss_Werewolf_SC extends Actor
 ; Arveldhiin the Wanderer (NQ29): at 0 health he enters bleedout and turns into a werewolf for the second phase.
 
 Spell Property AbWerewolf Auto
-Spell Property WerewolfChange_Arveldhiin Auto ; Enderal AllTogether: no longer cast, see Transform()
+Spell Property WerewolfChange_Arveldhiin Auto ; EAT: no longer cast, see Transform()
 Explosion Property PowerRacialWoodElfCommandAnimalExplosion01 Auto
 Explosion Property _00E_FS_Theriantrophist_TransEXP Auto
 Explosion Property _00E_MAGEldritchShockExplosionTeleport Auto
@@ -16,11 +16,9 @@ Bool bTransformed = False ; the second phase started on this game
 Bool bRaceSwapped = False ; he's a werewolf on this game
 Bool bHealed = False      ; his second phase health is in place on this game
 
-; Enderal AllTogether notes
-; - The second phase used to cast WerewolfChange_Arveldhiin. That spell also carries a werewolf type effect, which makes
-;   Skyrim Together sync his animations as a werewolf's the moment it lands, seconds before SetRace actually changes his
-;   body: his animation broke on every game. The spell's script did only what Transform() and SwapRace() do, so those
-;   run here instead.
+; EAT notes
+; - WerewolfChange_Arveldhiin isn't cast: its werewolf type effect makes Skyrim Together animate him as a werewolf
+;   seconds before SetRace changes his body. Transform() and SwapRace() do what its script did.
 ; - Skyrim Together doesn't sync an NPC's race, so the game that swaps him shares it ("npcrace:", ApplySharedRace), and
 ;   a game it reaches first starts the second phase there too (OnRaceSwitchComplete).
 ; - Skyrim Together only passes on a death from the game that runs his AI, so a death in the werewolf phase is shared
@@ -124,8 +122,8 @@ Function SwapRace()
 		Return
 	EndIf
 	Self.SetRace(kWerewolf)
-	; only the game that swapped him shares it, not the ones it reached
-	If EnderalAllTogether.IsLoaded()
+	; only the game that swapped him shares it, not the ones it reached; in co-op only, like his death (ShareDeath)
+	If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop()
 		EnderalAllTogether.ShareValue("npcrace:" + Self.GetFormID(), kWerewolf.GetFormID())
 	EndIf
 EndFunction
@@ -173,8 +171,8 @@ Event OnDeath(Actor akKiller)
 	Bool bLocalKill = !DiedForParty()
 	; Only in the werewolf phase: in the first he only goes into bleedout, and a copy that died early there must not
 	; skip the second. Not again when the death came from the party.
-	If bLocalKill && EnderalAllTogether.IsLoaded() && Self.GetRace() == GetWerewolfRace()
-		EnderalAllTogether.ShareValue("npcdead:" + Self.GetFormID(), 1)
+	If bLocalKill && Self.GetRace() == GetWerewolfRace()
+		EnderalAllTogether.ShareDeath(Self)
 	EndIf
 	If !NQ29.IsRunning()
 		NQ29.SetCurrentStageID(5)

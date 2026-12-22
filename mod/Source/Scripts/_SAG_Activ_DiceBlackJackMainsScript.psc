@@ -30,7 +30,7 @@ Function InitiateGame(_00E_TavernGames_GamlingTableSC objGamblingTableRef)
 		Opponent.GetReference().Enable(false)
 	endIf
 	
-	EATHub().EATHostStart(2, Opponent.GetReference()) ; Enderal AllTogether: party members can watch (_SAG_PlayCards_MainScript)
+	EATHub().EATHostStart(2, Opponent.GetReference()) ; EAT: party members can watch (_SAG_PlayCards_MainScript)
 	Commentator.Say(GenericDialogue_Gambling_StartGameTopic)
 	Utility.Wait(5.0)
 	
@@ -406,7 +406,7 @@ Bool OpponentPlayed = FALSE
 Bool PlayerPlayed = FALSE
 
 
-; Enderal AllTogether: the watching code lives in Battle of Treomar's quest script (both games use it).
+; EAT: the watching code lives in Battle of Treomar's quest script (both games use it).
 int iEATStartGold
 
 _SAG_PlayCards_MainScript Function EATHub()

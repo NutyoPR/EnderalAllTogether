@@ -96,7 +96,7 @@ Function VisionEffectTimestopStop(bool bMovementHasBeenLocked = False)
 	_00E_SilenceAbruptHighPriority.Remove()
 	PlayerREF.SetGhost(False)
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareRelease() ; Enderal AllTogether: the partner's game lets go too
+		EnderalAllTogether.ShareRelease() ; EAT: the partner's game lets go too
 	EndIf
 EndFunction
 
@@ -124,7 +124,7 @@ Function VisionEffectNoTimestop(Formlist RefsInvolved, Formlist ActorsToFreeze =
 	EndIf
 	
 	If EnderalAllTogether.IsLoaded()
-		; Enderal AllTogether: all actors change in one frame (no actor-by-actor pop-in), then their effect plays.
+		; EAT: all actors change in one frame (no actor-by-actor pop-in), then their effect plays.
 		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionStart(RefsInvolved, ActorsToFreeze)
 		Int iVision = 0
 		While kVisionRefs && iVision < kVisionRefs.Length
@@ -183,7 +183,7 @@ Function VisionEffectNoTimestopStop(Formlist RefsInvolved, Formlist ActorsToFree
 	EndIf
 	
 	If EnderalAllTogether.IsLoaded()
-		; Enderal AllTogether: all actors change back in one frame.
+		; EAT: all actors change back in one frame.
 		Actor[] kVisionRefs = EnderalAllTogether.ApplyVisionEnd(RefsInvolved, ActorsToFreeze)
 		Int iVision = 0
 		While kVisionRefs && iVision < kVisionRefs.Length
@@ -230,7 +230,7 @@ Function VisionEffectNoTimestopStop(Formlist RefsInvolved, Formlist ActorsToFree
 	_00E_MQ16_VisionIMOD.Remove()
 	_00E_VisionImod.Remove()
 	If EnderalAllTogether.IsLoaded()
-		EnderalAllTogether.ShareRelease() ; Enderal AllTogether: the partner's game lets go too
+		EnderalAllTogether.ShareRelease() ; EAT: the partner's game lets go too
 	EndIf
 EndFunction
 
@@ -293,7 +293,7 @@ ImageSpaceModifier Property _00E_VisionEndImod  Auto
   
 
 ;=====================================================================================
-; Enderal AllTogether: the channeled Second Breath (see make_esp.py and _EAT_ChanneledArcaneFever).
+; EAT: the channeled Second Breath (see make_esp.py and _EAT_ChanneledArcaneFever).
 ; Every beam hit makes a new, one-frame effect on the target, so neither the fever nor the target's glow can live in
 ; the effect: whatever a hit adds is added again ~7 times a second (Restoration's glow stacked into a white ball).
 ; _EAT_ChanneledArcaneFever reports each hit here instead. The healed target gets Restoration's glow and swirl once,
@@ -385,10 +385,11 @@ Function EATFeverHit(float afPerSecond)
 	If bFirst
 		bEATFeverActive = true
 		fEATFeverTotal = 0.0
+		fEATFeverLastHit = 0.0 ; not the last channel's: OnUpdate would end this one before its first hit is counted
 	EndIf
 	float fNow = Utility.GetCurrentRealTime()
 	float fAmount = afPerSecond * 0.15 ; the first hit counts as one beam relaunch (0.15 s, make_esp.py BEAM_RELAUNCH)
-	If !bFirst
+	If !bFirst && fEATFeverLastHit > 0.0
 		float fElapsed = fNow - fEATFeverLastHit
 		If fElapsed > EAT_FEVER_STEP
 			fElapsed = EAT_FEVER_STEP
@@ -429,7 +430,7 @@ Event OnUpdate()
 		EndIf
 		i += 1
 	EndWhile
-	If bEATFeverActive && (fNow < fEATFeverLastHit || fNow - fEATFeverLastHit >= EAT_BEAM_END)
+	If bEATFeverActive && fEATFeverLastHit > 0.0 && (fNow < fEATFeverLastHit || fNow - fEATFeverLastHit >= EAT_BEAM_END)
 		bEATFeverActive = false
 		If fEATFeverTotal > 0.0
 			Message kMsg = Game.GetFormFromFile(0x00036F95, "Skyrim.esm") as Message ; _00E_Player_sArcaneFeverIncreased

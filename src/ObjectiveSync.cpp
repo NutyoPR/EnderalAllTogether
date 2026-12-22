@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cctype>
 #include <format>
 #include <string_view>
 #include <unordered_map>
@@ -25,8 +24,8 @@ namespace EAT::ObjectiveSync
             "_00e_skill", "_00e_stat", "_00e_sys", "_00e_fs_player", "_00e_weather", "_00e_gameplay", "_00e_intro",
             "arkanist", "arcanefever", "fieber", "tutorial", "phasmalist", "theriantrophist" };
 
-        std::vector<RE::TESQuest*>                      g_quests;
-        std::unordered_set<RE::FormID>                  g_watched;  // the same quests, for incoming messages
+        std::vector<RE::TESQuest*>     g_quests;
+        std::unordered_set<RE::FormID> g_watched;  // the same quests, for incoming messages
         // Every watched objective with its last state seen here, polled up to 60 times a second: a flat list, no lookup
         // per objective. Rebuilt for each loaded game, so no state leaks from another save. g_index finds an entry for
         // incoming messages.
@@ -58,7 +57,7 @@ namespace EAT::ObjectiveSync
         // dormant < shown < finished (completed or failed)
         int Rank(std::uint8_t a_state)
         {
-            return a_state == 0 ? 0 : a_state == 1 ? 1 : 2;
+            return a_state <= 1 ? a_state : 2;
         }
 
         bool IsPersonal(const RE::TESQuest* a_quest)
@@ -81,9 +80,8 @@ namespace EAT::ObjectiveSync
         // Through Papyrus (EnderalAllTogether.ApplyObjective), so the journal and its notifications update as usual.
         void ApplyNow(RE::TESQuest* a_quest, std::uint16_t a_index, std::uint8_t a_state)
         {
-            Papyrus::Call("ApplyObjective", RE::MakeFunctionArguments(static_cast<RE::TESQuest*>(a_quest),
-                                                static_cast<std::int32_t>(a_index), static_cast<std::int32_t>(a_state)));
-            SKSE::log::info("objective from the party: {} ({:X}) #{} -> {}", a_quest->GetFormEditorID(), a_quest->GetFormID(),
+            Papyrus::Call("ApplyObjective", RE::MakeFunctionArguments(static_cast<RE::TESQuest*>(a_quest), static_cast<std::int32_t>(a_index), static_cast<std::int32_t>(a_state)));
+            SKSE::log::info("objective from the party: {} ({:X}) #{} -> {}", a_quest->GetFormEditorID() ? a_quest->GetFormEditorID() : "", a_quest->GetFormID(),
                 a_index, a_state);
         }
 
@@ -156,10 +154,10 @@ namespace EAT::ObjectiveSync
 
     void Poll()
     {
-        const bool share = Net::HasPeers();
-        const bool awaiting = GlobalSync::AwaitingState();
+        const bool share = Net::HasPeersSnapshot();
         // Waiting for the leader's state: an objective this save sets as it loads isn't sent (and stays a change, found
         // once the wait is over, unless the leader's state replaces it).
+        const bool awaiting = GlobalSync::AwaitingState();
         for (auto& watched : g_objectives) {
             if (awaiting)
                 break;
@@ -173,7 +171,7 @@ namespace EAT::ObjectiveSync
             const bool forward = Rank(state) > Rank(watched.last);
             watched.last = state;
             if (forward && share)
-                Net::Queue(std::format("O|{:X}|{}|{}", watched.quest->GetFormID(), watched.objective->index, state));
+                Net::Queue(std::format("{}{:X}|{}|{}", Msg::kObjective, watched.quest->GetFormID(), watched.objective->index, state));
         }
         // Party updates for quests that weren't running here yet (their start arrives through Skyrim Together).
         for (auto it = g_pending.begin(); it != g_pending.end();) {
@@ -200,18 +198,17 @@ namespace EAT::ObjectiveSync
         std::erase_if(g_fromParty, [now](const auto& a_entry) {
             const auto it = g_index.find(a_entry.first);
             return it == g_index.end() || now - a_entry.second.at >= kFromPartyExpiry ||
-                   Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second.state);
+                Rank(g_objectives[it->second].objective->state.underlying()) >= Rank(a_entry.second.state);
         });
     }
 
-    void Apply(const std::string& a_message)
+    void Apply(std::uint32_t, std::string_view text)
     {
-        const std::string_view text(a_message);
         // "ON|<quest>:<objective>=<state>;..." (catch-up, packed) or "O|<quest>|<objective>|<state>" (one change)
-        if (text.starts_with("ON|")) {
-            for (const auto item : Split(text.substr(3), ';')) {
-                const auto colon = item.find(':');
-                const auto equals = item.find('=');
+        if (text.starts_with(Msg::kObjectives)) {
+            for (const auto item : Split(Msg::Body(text, Msg::kObjectives), ';')) {
+                const auto    colon = item.find(':');
+                const auto    equals = item.find('=');
                 RE::FormID    questId = 0;
                 std::uint16_t index = 0;
                 std::uint8_t  state = 0;
@@ -223,7 +220,7 @@ namespace EAT::ObjectiveSync
             }
             return;
         }
-        const auto    parts = Split(text.substr(2), '|');
+        const auto    parts = Split(Msg::Body(text, Msg::kObjective), '|');
         RE::FormID    questId = 0;
         std::uint16_t index = 0;
         std::uint8_t  state = 0;
@@ -234,22 +231,14 @@ namespace EAT::ObjectiveSync
 
     void QueueSnapshot(std::uint32_t a_to)
     {
-        std::string chunk = "ON|";
+        Net::Chunker chunks(Msg::kObjectives, a_to);
         for (const auto quest : g_quests) {
             if (!quest->IsRunning())
                 continue;
-            for (const auto objective : quest->objectives) {
-                if (!objective || objective->state.underlying() == 0)
-                    continue;
-                const auto item = std::format("{:X}:{}={};", quest->GetFormID(), objective->index, objective->state.underlying());
-                if (chunk.size() + item.size() > Net::kMaxMessage) {
-                    Net::Queue(std::move(chunk), a_to, true);
-                    chunk = "ON|";
-                }
-                chunk += item;
-            }
+            for (const auto objective : quest->objectives)
+                if (objective && objective->state.underlying() != 0)
+                    chunks.Add(std::format("{:X}:{}={};", quest->GetFormID(), objective->index, objective->state.underlying()));
         }
-        if (chunk.size() > 3)
-            Net::Queue(std::move(chunk), a_to, true);
+        chunks.Flush();
     }
 }

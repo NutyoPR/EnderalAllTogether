@@ -7,9 +7,7 @@ Import _00E_TalentLibrary
 ;=====================================================================================
 
 Event OnEffectStart (Actor akTarget, Actor akCaster)
-	; Enderal AllTogether: Skyrim Together copies this to the other games (effect on the player's copy, or a replayed
-	; activation); only the player it's really for may run it, or it would act on whoever is local there.
-	If akTarget != Game.GetForm(0x14) as Actor
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
 		Return
 	EndIf
 
@@ -28,9 +26,7 @@ Event OnEffectStart (Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	; Enderal AllTogether: Skyrim Together copies this to the other games (effect on the player's copy, or a replayed
-	; activation); only the player it's really for may run it, or it would act on whoever is local there.
-	If akTarget != Game.GetForm(0x14) as Actor
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
 		Return
 	EndIf
 

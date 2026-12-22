@@ -47,7 +47,7 @@ _00E_NQ26_QuestFunctions Property NQ26 Auto
 Idle Property IdleWalkingCameraEnd Auto
 Idle Property IdleWalkingCameraStart Auto
 
-; Enderal AllTogether: phase 4's end takes the controls and puts the player on the AI with the walking camera, and only
+; EAT: phase 4's end takes the controls and puts the player on the AI with the walking camera, and only
 ; stage 70 (PortPahtira) gives them back. Stage 70 comes from the next scene on the leader's game and reaches every game:
 ; a member whose own copy of this scene runs behind was locked after stage 70 had freed them, and stayed locked. The lock
 ; still runs as before; it is only lifted when the party is past it.

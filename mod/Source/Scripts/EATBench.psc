@@ -42,7 +42,7 @@ Function Run(Int aiReps = 2000) global
 		Debug.Notification("EATBench is already running: wait for its message box")
 		Return
 	EndIf
-	EnderalAllTogether.ShareValue("bench:busy", Minutes())
+	EnderalAllTogether.ShareValue("bench:busy", iNow)
 	Debug.Notification("EATBench running (a few minutes), don't touch anything...")
 	Utility.Wait(1.0) ; let the notification and the key press settle
 

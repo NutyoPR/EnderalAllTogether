@@ -1,15 +1,12 @@
 Scriptname _00E_FS_NQ02_PassagierbuchScript extends ObjectReference  
 
 Event OnRead()
-	; Enderal AllTogether: Skyrim Souls / unpaused menus keep the game running while you read; wait until
-	; the book is closed, as in vanilla. A second read during the wait is ignored, so nothing runs twice.
+	; EAT: wait for the book to close, once (unpaused menus run this while you read)
 	If STR_ReadPending
 		Return
 	EndIf
 	STR_ReadPending = True
-	While UI.IsMenuOpen("Book Menu")
-		Utility.WaitMenuMode(0.2)
-	EndWhile
+	EnderalAllTogether.WaitForBookClosed()
 	STR_ReadPending = False
 
 	If FS_NQ02.GetCurrentStageID() == 90
@@ -22,4 +19,4 @@ EndEvent
 
 Quest Property FS_NQ02 Auto
 
-Bool STR_ReadPending = False ; Enderal AllTogether
+Bool STR_ReadPending = False ; EAT

@@ -35,16 +35,12 @@ already waits for the Book Menu to close). **Nothing left.**
 
 Skyrim Together replays an activation on the other games with the user's copy as the activator; a script that then
 acts on `Game.GetPlayer()` hits whoever is local there. Fixed in the critter jars, Ryneus' dog, the skull sphere,
-the gambling table, the house board and the chairs.
+the gambling table, the house board, the chairs, the FS dismantling bench, Ketaron's theft, MQ07a's riddle chain and
+NQ_G_07's letter. Still open:
 
 | Script | What goes wrong on the partner's game | Fix |
 |---|---|---|
-| `_00E_FS_Dismantle_Workbench` | dismantles the *partner's* equipped weapons | guard |
-| `_00E_MQ11c_KetaronStealScript` | takes the item from the partner too | guard |
 | `_00E_Phasmalist_Soul` (FS_NQ09) | the soul is counted on every game | guard + shared count |
-| `_00E_PlaceableGrammophonPlay` | the volume message box pops up on the partner's screen | guard |
-| `_00E_LiftPlayerHookScript` | partner's controls locked when someone else uses the lift | guard |
-| `_00E_MQ07a_RiddleChain` | partner AI-driven when someone else pulls the chain | guard |
 | `_00E_FS_NQ06_PuzzleLeverScript`, `_00E_SecretPressurePlates` | the riddle global moves on every game; with globals shared it can count twice | check, then guard the counter only (the lever has to animate everywhere) |
 | `_00E_MQ08AltarScript` | removes the sigil stone from the partner (only one exists) and shakes their camera | low |
 | `_00E_MQ04_LeverBlockSC`, `_00E_MQ07a_SC5_ButtonSC`, `_00E_MQ11a_LeverSC`, `_00E_WishingWell_FailsaveSC`, `_00E_FS_NQR05_FatherDeathSC` | "doesn't budge"-style messages shown to the partner | cosmetic |
@@ -55,8 +51,8 @@ done.
 ## 3. Effects copied to the partner's copy of you
 
 Skyrim Together puts a player's spell effects on their copy on the other games, where the script's
-`Game.GetPlayer()` is someone else. Fixed in Flashpowder, Ghostwalk, the affinities, Mesmerize, Eye of the Storm and
-the icecap potion. Unguarded `OnEffectStart`/`OnEffectFinish` that act on the player:
+`Game.GetPlayer()` is someone else. Fixed in Flashpowder, Ghostwalk, the affinities, Mesmerize, Eye of the Storm,
+the werewolf lab summon and the icecap potion. Unguarded `OnEffectStart`/`OnEffectFinish` that act on the player:
 
 - perks and spells added to the wrong player: `_00E_A0_ShadowOfTheWindScript`, `_00E_A1_QyraiStanceSC`,
   `_00E_A1_SkaraggStanceSC`, `_00E_Affinity_DarkkeeperBoost`, `_00E_A2_DanceOfBladesSC` (finish)
@@ -65,7 +61,7 @@ the icecap potion. Unguarded `OnEffectStart`/`OnEffectFinish` that act on the pl
 - talents: `_00E_A1_DevourSoulSC`, `_00E_A1_OnslaughtSC`, `_00E_A2_PrimalForceSC` (places and moves things),
   `_00E_A2_PrimalForceExtraDmgSC`, `_00E_A2_StarlingDummyDetSC`, `_00E_ShadowTongueOil_CastSC`
 - screen effects and messages: `_00E_CapitalCityUalJaanVuulPotionSC`, `_00E_Phasmalist_SeeSouls`,
-  `_00E_Phasmalist_Transmute`, `_00E_Theriantrophist_SummonLabSC`, `_00E_PerkExhaustionME` (finish)
+  `_00E_Phasmalist_Transmute`, `_00E_PerkExhaustionME` (finish)
 - quest effects: `_00E_MQ01_KillerArrow02Script`, `_00E_MQ04_LishariRitualEffectScript`,
   `_00E_MQ16_WeakenedAbilitySP` — probably only ever on the player, check before touching
 
@@ -90,25 +86,24 @@ build/inventory/risks.md, 24 such locks; after checking what sets each releasing
 | Quest | Lock | Started by | Released only by |
 |---|---|---|---|
 | MQ06 | High One vision | SC1 phase 10 end | stage 15 (**fixed**, b8de469) |
-| MQ13b | controls and activation off (elevator) | SC08 phase 6 end | stage 80, set by SC08 phase 7 end |
-| MQP02 | player AI-driven | SC4 phase 2 end, phase 5 start | stage 105, set by a line in SC5 |
-| NQ26 | controls and activation off | SC2 phase 4 end | stage 70, set by SC3 phase 2 end |
-| MQ11a | both tower doors blocked | SC08 phase 8 end | stage 115, set by the leader's dialogue line |
-| MQ13c | player ghost | SC09 phase 5 start | stage 125, set in the same fragment |
-| MQ11b | escape door blocked | SC03 phase 4 end, SC04 phase 3 end | stage 250, two scenes later or a line |
+| MQ13b | controls and activation off (elevator) | SC08 phase 6 end | stage 80, set by SC08 phase 7 end (**fixed**, ff8726c) |
+| MQP02 | player AI-driven | SC4 phase 2 end, phase 5 start | stage 105, set by a line in SC5 (**fixed**, ff8726c) |
+| NQ26 | controls and activation off | SC2 phase 4 end | stage 70, set by SC3 phase 2 end (**fixed**, ff8726c) |
+| MQ11a | both tower doors blocked | SC08 phase 8 end | stage 115, set by the leader's dialogue line (**fixed**, ff8726c) |
+| MQ13c | player ghost | SC09 phase 5 start | stage 125, set in the same fragment (**fixed**, ff8726c) |
+| MQ11b | escape door blocked | SC03 phase 4 end, SC04 phase 3 end | stage 250, two scenes later or a line (**fixed**, ff8726c) |
 | MQ06 | bed blocked | SC1 phase 1 start | stages 20, 31 (long after: low risk) |
 
 False alarms: MQ10a (its release, stage 5, comes before the scene), MQ12c (a fade that ends itself), MQ17 (an
 effect that ends after 55 s). Unknown: NQ_G_07Dijaam's door, released by stage 75, which no fragment sets.
 
-Fix: the fragment runs as before, then releases the lock if the releasing stage is already done.
+Fix (every row but the last): the fragment runs as before, then releases the lock if the releasing stage is already done.
 
 ## 6. Bring the party on a story teleport (`ShareTravel`)
 
-A teleport in a player conversation's line only runs on the speaker's game. Fixed in FS_NQ02 and FS_NQR03. Same
-shape:
+A teleport in a player conversation's line only runs on the speaker's game. Fixed in FS_NQ02, FS_NQR03 and NQ07 (the
+trip to the Isle of Kor). Same shape:
 
-- NQ07, line 753D5: the trip to the Isle of Kor (`MovePlayerToKor`)
 - MQ11a, lines EA775, EA77E, EA7AB: `PortPlayerBack`
 - MQ09a, line E99ED: `PrepareOstianTalk`
 

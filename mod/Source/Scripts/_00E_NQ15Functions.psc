@@ -30,9 +30,9 @@ Function InitMeldorScene()
 	Wait(1.5)
 	FadeToBlackHoldImod.ApplyCrossFade()
 	Wait(1.0)
-	; Enderal AllTogether: in a party every game runs this; only one moves the NPCs and starts the scene, so Meldor
+	; EAT: in a party every game runs this; only one moves the NPCs and starts the scene, so Meldor
 	; isn't placed twice and left frozen. Without the plugin IsLoaded() is False and this behaves as before.
-	Bool bPlacesNPCs = !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
+	Bool bPlacesNPCs = EnderalAllTogether.RunsHere()
 	If bPlacesNPCs
 		MeldorRef.Enable()
 		Actor Meldor = MeldorRef as Actor
@@ -112,8 +112,8 @@ EndFunction
 
 Function SetUpMeldorScene()
 
-	; Enderal AllTogether: one game moves Meldor and starts the scene (see InitMeldorScene).
-	If !EnderalAllTogether.IsLoaded() || EnderalAllTogether.IsDesignatedPlayer()
+	; EAT: one game moves Meldor and starts the scene (see InitMeldorScene).
+	If EnderalAllTogether.RunsHere()
 		NQ15Soeldner.EnableNoWait()
 		MeldorRef.Enable()
 		MeldorRef.MoveTo(NQ15MeldorMarker02)
@@ -125,8 +125,8 @@ EndFunction
 
 Function PortWoman()
 
-	if Player == NONE
-		Player.ForceRefTo(Game.GetForm(0x00000014) as Actor)
+	if Player && !Player.GetReference() ; EAT: Enderal bug fix, upstream checked the alias itself and called it on None
+		Player.ForceRefTo(Game.GetPlayer())
 	EndIf
 
 	NQ15Woman.Enable()

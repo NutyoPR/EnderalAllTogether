@@ -1,11 +1,9 @@
 Scriptname _00E_HandwerksbuchPickpocket50 extends activemagiceffect   
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Skyrim Together: STR mirrors this book's effect onto the reader's puppet on the other client,
-	; where the skill-book code would act on THAT player. Only the actual reader learns from it.
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 	_00E_PlayerFunctions.GetSkillControl().ReadCraftingSkillBook("Pickpocket", 50, _00E_HandwerksbuchPickpocketTo50, _00E_Levelsystem_sSkillNamePickpocket)
 EndEvent
 

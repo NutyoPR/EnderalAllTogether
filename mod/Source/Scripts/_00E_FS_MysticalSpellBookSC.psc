@@ -15,15 +15,12 @@ Event OnContainerChanged(ObjectReference akNewContainer, ObjectReference akOldCo
 EndEvent
 
 Event OnRead()
-	; Enderal AllTogether: Skyrim Souls / unpaused menus keep the game running while you read; wait until
-	; the book is closed, as in vanilla. A second read during the wait is ignored, so nothing runs twice.
+	; EAT: wait for the book to close, once (unpaused menus run this while you read)
 	If STR_ReadPending
 		Return
 	EndIf
 	STR_ReadPending = True
-	While UI.IsMenuOpen("Book Menu")
-		Utility.WaitMenuMode(0.2)
-	EndWhile
+	EnderalAllTogether.WaitForBookClosed()
 	STR_ReadPending = False
 
 	If bIsInInventory
@@ -63,4 +60,4 @@ Book Property selfRef Auto ;needs property because the objectreference can't be 
 Spell Property spellToTeach Auto
 GlobalVariable Property _00E_MysticalSpellAchievementUnlocked Auto
 
-Bool STR_ReadPending = False ; Enderal AllTogether
+Bool STR_ReadPending = False ; EAT

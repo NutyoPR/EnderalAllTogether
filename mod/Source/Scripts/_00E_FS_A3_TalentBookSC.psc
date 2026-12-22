@@ -5,9 +5,7 @@ Scriptname _00E_FS_A3_TalentBookSC extends activemagiceffect
 ;=====================================================================================
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Skyrim Together mirrors this effect onto the user's copy on the other players' games, where the code
-	; below would act on THAT player. Only the player who actually used it is affected.
-	If akTarget != Game.GetForm(0x14) as Actor
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
 		Return
 	EndIf
 	_00E_PlayerFunctions.GetSkillControl().ReadMemorySkillBook(sClass, iTier, talentMessage, fRecoveryTime02, fRecoveryTime03, selfRef, TaughtTalent, Word01, Word02, Word03, Perk01, Perk02, Perk03)

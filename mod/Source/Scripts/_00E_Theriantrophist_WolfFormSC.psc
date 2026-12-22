@@ -68,11 +68,9 @@ Spell Property _00E_FS_Theriantrophist_WolfHealFXS Auto
 
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Skyrim Together: STR mirrors this effect onto the drinker's puppet on every other client, where
-	; PlayerREF is the OTHER player. Only ever act on the local player itself.
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 
 
 	if !FS_NQ11.IsObjectiveCompleted(20)
@@ -86,11 +84,9 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 Endevent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	; Skyrim Together: STR mirrors this effect onto the drinker's puppet on every other client, where
-	; PlayerREF is the OTHER player. Only ever act on the local player itself.
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 	GoBackToNormal()
 	controlQuest.GetPlayerAsWerewolfAlias().OnWolfFormSpellEnd()
 Endevent
@@ -103,7 +99,7 @@ Function Transform()
 	Game.DisablePlayerControls(true, true, true, false, true, true, true)
 
 	If PlayerREF == None
-		PlayerREF = Game.GetForm(0x14) as Actor
+		PlayerREF = Game.GetPlayer()
 	EndIf
 	
 	_00E_FS_Theriantrophist_PotionM.Play(PlayerREF)
@@ -181,7 +177,7 @@ EndFunction
 Function GoBackToNormal()
 {Transforms the player back to human, but does not calculate stats, unlock perks, ... and does not check if a transformation is legal}
 	If PlayerREF == None
-		PlayerREF = Game.GetForm(0x14) as Actor
+		PlayerREF = Game.GetPlayer()
 	EndIf
 	;PlayerREF.GetActorBase().SetSkin(SkinNakedWerewolfBeast)
 	

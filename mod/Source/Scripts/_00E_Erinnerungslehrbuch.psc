@@ -6,9 +6,7 @@ GlobalVariable Property Talentpoints auto
 
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	; Skyrim Together mirrors this effect onto the user's copy on the other players' games, where the code
-	; below would act on THAT player. Only the player who actually used it is affected.
-	If akTarget != Game.GetForm(0x14) as Actor
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
 		Return
 	EndIf
 

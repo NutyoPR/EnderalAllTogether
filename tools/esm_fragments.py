@@ -32,15 +32,15 @@ class Reader:
         return s
 
 
-def skip_property(r, version, obj_format):
+def skip_property(r, version):
     r.wstring()
     kind = r.take("B")
     if version >= 4:
         r.take("B")
-    skip_value(r, kind, obj_format)
+    skip_value(r, kind)
 
 
-def skip_value(r, kind, obj_format):
+def skip_value(r, kind):
     sizes = {1: 8, 3: 4, 4: 4, 5: 1}
     if kind in sizes:
         r.pos += sizes[kind]
@@ -63,7 +63,7 @@ def skip_scripts(r):
         if version >= 4:
             r.take("B")
         for _ in range(r.take("H")):
-            skip_property(r, version, obj_format)
+            skip_property(r, version)
     return version, obj_format
 
 

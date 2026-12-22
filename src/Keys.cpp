@@ -45,7 +45,7 @@ namespace EAT::Keys
                     SKSE::log::warn("ini: {} = \"{}\" isn't a key code (0-255), ignored", name, value);
                     continue;
                 }
-                if (name == "iUnstuckKey" && key > 0)
+                if (name == "iUnstuckKey")
                     g_unstuckKey = key;
                 else if (name == "iBenchRunKey")
                     g_benchKey = key;
@@ -61,7 +61,7 @@ namespace EAT::Keys
                 return false;
             const auto& data = controls->GetRuntimeData();
             return data.textEntryCount == 0 && !data.contextPriorityStack.empty() &&
-                   data.contextPriorityStack.back() == RE::UserEvents::INPUT_CONTEXT_ID::kGameplay;
+                data.contextPriorityStack.back() == RE::UserEvents::INPUT_CONTEXT_ID::kGameplay;
         }
 
         class InputSink : public RE::BSTEventSink<RE::InputEvent*>

@@ -6,7 +6,7 @@ Scriptname _00E_NQ22_PageSC extends ObjectReference
 
 Event OnCellAttach()
 
-	; Enderal AllTogether: a party member took this page while you were elsewhere
+	; EAT: a party member took this page while you were elsewhere
 	If !bDone && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("nq22page:" + Self.GetFormID(), 0) == 1
 		TakenByParty()
 		Return
@@ -21,11 +21,11 @@ EndEvent
 
 Event OnActivate(ObjectReference akActionRef)
 
-	; Enderal AllTogether: when another player picks the page up, Skyrim Together replays it here with them as the
+	; EAT: when another player picks the page up, Skyrim Together replays it here with them as the
 	; activator. Only remove it: the count arrives through the synced NQ22_PagesFound, and the page is theirs.
-	If !bDone && akActionRef != Game.GetPlayer() && (akActionRef as Actor)
-		bDone = True
-		Self.Disable()
+	; The same if their pick is in already but the page isn't gone here yet.
+	If !bDone && (EnderalAllTogether.IsPartner(akActionRef as Actor) || (EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("nq22page:" + Self.GetFormID(), 0) == 1))
+		TakenByParty()
 		Return
 	EndIf
 
@@ -43,7 +43,7 @@ Event OnActivate(ObjectReference akActionRef)
 		
 		Self.Disable()
 		If EnderalAllTogether.IsLoaded()
-			EnderalAllTogether.ShareValue("nq22page:" + Self.GetFormID(), 1) ; Enderal AllTogether: gone for the party too
+			EnderalAllTogether.ShareValue("nq22page:" + Self.GetFormID(), 1) ; EAT: gone for the party too
 		EndIf
 		
 	EndIf
@@ -87,10 +87,11 @@ Quest Property NQ22 Auto
 
 GlobalVariable Property NQ22_PagesFound Auto
 
-; Enderal AllTogether: a party member took this page (it counts through the synced NQ22_PagesFound).
+; EAT: a party member took this page (it counts through the synced NQ22_PagesFound).
 Function TakenByParty()
 	If !bDone
 		bDone = True
 		Self.Disable()
 	EndIf
+	NQ22.UpdateCurrentInstanceGlobal(NQ22_PagesFound) ; the count in the journal
 EndFunction

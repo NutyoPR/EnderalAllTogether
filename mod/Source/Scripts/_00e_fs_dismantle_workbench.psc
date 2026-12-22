@@ -8,10 +8,7 @@ Event OnInit()
 EndEvent
 
 Event OnActivate(ObjectReference akActionRef)
-	; Enderal AllTogether: Skyrim Together replays a player's activation on the other games, with that player's character
-	; as the activator. This script works on PlayerREF, so the partner's game put the partner's own weapons on the list
-	; and opened the dismantling menu on their screen. Only the player who used the bench dismantles.
-	If akActionRef != PlayerREF
+	If akActionRef != PlayerREF ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
 		Return
 	EndIf
 

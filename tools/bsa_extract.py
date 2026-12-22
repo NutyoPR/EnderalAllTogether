@@ -18,7 +18,8 @@ def read_bzstring(f):
     return f.read(n).rstrip(b"\0").decode("cp1252")
 
 
-def entries(path):
+def entries(path, prefix=""):
+    """(path, bytes) of every file whose path (lower case, forward slashes) starts with prefix."""
     with open(path, "rb") as f:
         magic, version, offset, flags, folder_count, file_count, folder_names_len, file_names_len, file_flags, _ = \
             struct.unpack("<4sIIIIIIIHH", f.read(36))
@@ -35,6 +36,9 @@ def entries(path):
                 records.append((folder, size, data_offset))
         names = f.read(file_names_len).split(b"\0")[: len(records)] if flags & 0x2 else [b""] * len(records)
         for (folder, size, data_offset), name in zip(records, names):
+            full = (folder + "\\" + name.decode("cp1252")).replace("\\", "/").lower()
+            if not full.startswith(prefix):
+                continue
             compressed = compressed_default != bool(size & 0x40000000)
             size &= 0x3FFFFFFF
             f.seek(data_offset)
@@ -45,7 +49,6 @@ def entries(path):
             data = f.read(size)
             if compressed:
                 data = lz4.frame.decompress(data[4:])
-            full = (folder + "\\" + name.decode("cp1252")).replace("\\", "/").lower()
             yield full, data
 
 
@@ -57,9 +60,7 @@ def main():
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     n = 0
-    for path, data in entries(a.bsa):
-        if not path.startswith(a.filter.lower()):
-            continue
+    for path, data in entries(a.bsa, a.filter.lower()):
         n += 1
         if a.list:
             print(path)

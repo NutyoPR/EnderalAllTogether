@@ -1,7 +1,7 @@
 Scriptname _00E_DungeonLiftScript extends ObjectReference  
 {Place this on a lift platform (and follow the tutorial in the comments!) to make a platform move when a trigger is activated.}
 
-; Enderal AllTogether: Skyrim Together doesn't sync a lift's position, so each game kept its own UpDown and a replayed
+; EAT: Skyrim Together doesn't sync a lift's position, so each game kept its own UpDown and a replayed
 ; lever pull moved the lifts in opposite directions once they had drifted apart. Now only the player who pulls the lever
 ; moves it, and shares the TARGET position with the party: their games move the lift there (live), or put it there when
 ; they arrive later. Without the plugin this is the vanilla lift.
@@ -11,8 +11,8 @@ String Function LiftKey()
 EndFunction
 
 Event OnActivate(ObjectReference akActionRef)
-    if akActionRef != Game.GetPlayer()  ; a replayed pull by the other player: their shared target moves it here
-        return
+    If akActionRef != Game.GetPlayer() ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
+        Return
     EndIf
     if doubleclick  ; already moving: a second pull mid-ride does nothing
         return

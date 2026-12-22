@@ -16,6 +16,8 @@ namespace EAT
     template <class T>
     bool ParseNumber(std::string_view a_text, T& a_out, int a_base = 10)
     {
+        if (a_text.empty())
+            return false;
         const auto first = a_text.data();
         const auto last = first + a_text.size();
         if constexpr (std::is_floating_point_v<T>) {

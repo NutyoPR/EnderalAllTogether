@@ -25,9 +25,9 @@ namespace EAT::Papyrus
     // when the minute isn't over. Main thread (Tick).
     inline void CheckCallRates()
     {
-        const auto now = std::chrono::steady_clock::now();
+        const auto       now = std::chrono::steady_clock::now();
         std::scoped_lock l(Detail::g_countLock);
-        const auto elapsed = now - Detail::g_countSince;
+        const auto       elapsed = now - Detail::g_countSince;
         if (elapsed < std::chrono::minutes(1))
             return;
         const auto seconds = std::chrono::duration<float>(elapsed).count();

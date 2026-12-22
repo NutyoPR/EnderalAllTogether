@@ -22,6 +22,7 @@ or never, which leaves the lock on (MQ06: the stage that ends the High One visio
 """
 import collections
 import os
+import pathlib
 import re
 import sys
 
@@ -315,10 +316,11 @@ def main():
     for quest, label, effect, others, mixed in risks:
         if mixed:
             summary.append(f"- {quest}, {label}: {effect} — released by {', '.join(others)}")
-    open(os.path.join(out_dir, "inventory.md"), "w").write("\n".join(lines) + "\n")
-    open(os.path.join(out_dir, "risks.md"), "w").write("\n".join(summary) + "\n")
-    open(os.path.join(out_dir, "effects.tsv"), "w").write(
-        "quest\tquest id\tfragment\tkind\tresource\tlock\tdetail\tvia\n" + "\n".join(rows) + "\n")
+    out = pathlib.Path(out_dir)
+    (out / "inventory.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (out / "risks.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
+    (out / "effects.tsv").write_text(
+        "quest\tquest id\tfragment\tkind\tresource\tlock\tdetail\tvia\n" + "\n".join(rows) + "\n", encoding="utf-8")
     print(f"{len(by_quest)} quests, {len(rows)} effects, {len(risks)} cross-fragment locks: {out_dir}")
 
 

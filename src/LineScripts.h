@@ -2,10 +2,9 @@
 
 #include <string>
 
-// With Skyrim Together's party dialogue (the leader's game runs a conversation, the others watch and vote in a copy of
-// the dialogue menu), a line's scripts ran only on the leader's game: on the others the High One vision's characters
-// were never made see-through before fading in, and other lines' effects were missing too. Each player running their own
-// conversation, as before the party dialogue, ran them everywhere.
+// With Skyrim Together's party dialogue the leader's game runs the conversation and the others watch it in a copy of the
+// dialogue menu, so a line's scripts (the High One vision's see-through characters, for one) would run on the leader's
+// game only.
 //
 // The leader's game sends each line of its conversation as "L|b|<speaker>|<info>" when it starts and "L|e|<speaker>|
 // <info>" when it ends; a game whose player takes part (the party dialogue menu is up, or was a moment ago) runs that
@@ -18,7 +17,7 @@ namespace EAT::LineScripts
     void Install();
 
     // Main thread: a line of the leader's conversation.
-    void Apply(const std::string& a_message);
+    void Apply(std::uint32_t, std::string_view a_message);
 
     // Main thread, up to 60 times per second: notices when the party dialogue menu was last up.
     void Tick();

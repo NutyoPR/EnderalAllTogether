@@ -12,15 +12,12 @@ Event OnCellAttach()
 EndEvent
 
 Event OnRead()
-	; Enderal AllTogether: Skyrim Souls / unpaused menus keep the game running while you read; wait until
-	; the book is closed, as in vanilla. A second read during the wait is ignored, so nothing runs twice.
+	; EAT: wait for the book to close, once (unpaused menus run this while you read)
 	If STR_ReadPending
 		Return
 	EndIf
 	STR_ReadPending = True
-	While UI.IsMenuOpen("Book Menu")
-		Utility.WaitMenuMode(0.2)
-	EndWhile
+	EnderalAllTogether.WaitForBookClosed()
 	STR_ReadPending = False
 
 	if !Done && !(FS_NQR03.IsObjectiveCompleted(35))
@@ -53,4 +50,4 @@ _00E_FS_NQR03_Functions Property FS_NQR03 Auto
 
 GlobalVariable Property FS_NQR03_NessahPageCounter Auto
 
-Bool STR_ReadPending = False ; Enderal AllTogether
+Bool STR_ReadPending = False ; EAT

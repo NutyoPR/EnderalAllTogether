@@ -2,9 +2,9 @@ Scriptname _00E_MQ00TemplePuzzleSCN extends ObjectReference
 ;DRSTG08AStoneSecretDoorOpenM
 
 Event OnActivate(ObjectReference akActionRef)
-		Actor PlayerRef = Game.GetForm(0x14) as Actor
+		Actor PlayerRef = Game.GetPlayer()
 		if akActionRef == PlayerRef && !Activated && (PlayerRef.GetItemCount(_00E_MQ00TempleKey) >= 1)
-				Activated = True ; Enderal AllTogether: right away, so it can't trigger twice during the sequence
+				Activated = True ; EAT: right away, so it can't trigger twice during the sequence
 				PlayerRef.RemoveItem(_00E_MQ00TempleKey, 1)
 				MoveStone = true
 				If EnderalAllTogether.IsLoaded()
@@ -21,35 +21,24 @@ Event OnLoad()
 		_00E_Questshader.Play(Self)
 		Count = True
 	endif
-    ; Failsave to ensure that leaving the cell does not stop the
-    ; pillars from rising.
-	if MoveStone == true
-		if ( Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214 )
-			RaiseStones()
-		endif
-	endif
+	RaiseUnfinishedStones()
 EndEvent
 
 Event OnCellAttach()
-	; Enderal AllTogether: a party member opened the temple: the reload logic below raises the stones here too.
+	; EAT: a party member opened the temple: the reload logic below raises the stones here too.
 	If !MoveStone && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("mq00_temple", 0) == 1
 		MoveStone = True
+		Activated = True
 	EndIf
 	RegisterForModEvent("EnderalAllTogether_Shared", "OnEnderalAllTogetherShared")
-    ; Failsave to ensure that leaving the cell does not stop the
-    ; pillars from rising.
-	if MoveStone == true
-		if ( Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214 )
-			RaiseStones()
-		endif
-	endif
+	RaiseUnfinishedStones()
 endevent
 
 Event OnCellDetach()
 	UnregisterForModEvent("EnderalAllTogether_Shared")
 EndEvent
 
-; Enderal AllTogether: a party member opened the temple while you're here. A function rather than an Event (Papyrus
+; EAT: a party member opened the temple while you're here. A function rather than an Event (Papyrus
 ; only accepts custom Event names in native scripts); the mod event calls it by name either way.
 Function OnEnderalAllTogetherShared(String asEventName, String asKey, Float afValue, Form akSender)
 	If asKey == "mq00_temple" && afValue >= 1.0 && !MoveStone
@@ -93,8 +82,14 @@ Function RaiseStones()
 	Self.GetNthLinkedRef(7).Disable(True)
 	Utility.Wait(4.9)
 	Self.GetNthLinkedRef(9).Disable(True)
-	Activated = True
 	STR_Raising = False
+EndFunction
+
+; Failsave to ensure that leaving the cell does not stop the pillars from rising.
+Function RaiseUnfinishedStones()
+	if MoveStone && (Self.GetNthLinkedRef(2).GetPositionZ() < 1100 || Self.GetNthLinkedRef(4).GetPositionZ() < 1180 || Self.GetNthLinkedRef(6).GetPositionZ() < 1197 || Self.GetNthLinkedRef(8).GetPositionZ() < 1276 || Self.GetNthLinkedRef(10).GetPositionZ() < 1214)
+		RaiseStones()
+	endif
 EndFunction
 
 Function StopSound()
@@ -114,4 +109,4 @@ Sound Property DRSStoneRotatingDiscLPM Auto
 Bool Activated = False
 Bool Count = False
 bool MoveStone
-Bool STR_Raising = False ; Enderal AllTogether
+Bool STR_Raising = False ; EAT

@@ -9,17 +9,12 @@ Event OnDeath(Actor akKiller)
 
 	Actor akParent = self as Actor
 	PlayVictimVFX(akParent)
-	If SpawnsHere(akKiller)
+	; EAT: the mage dies on every game and Skyrim Together shows every spawn on all of them: only the leader's game
+	; makes Oorbaya (not by killer: a copy that died from the owner's death report has none).
+	If EnderalAllTogether.RunsHere()
 		InitializeOorbaya(akParent, akKiller)
 	EndIf
 EndEvent
-
-; Enderal AllTogether: the wild mage dies on every game, and Skyrim Together shows each game's Oorbaya on all of them:
-; one Oorbaya per player. Only the leader's game makes it. Going by the killer missed cases: a game whose copy died
-; from the owner's death report sees no killer, so it was either two Oorbayas or none.
-Bool Function SpawnsHere(Actor akKiller)
-	Return !EnderalAllTogether.IsLoaded() || !EnderalAllTogether.InCoop() || EnderalAllTogether.IsDesignatedPlayer()
-EndFunction
 
 
 ;=====================================================================================

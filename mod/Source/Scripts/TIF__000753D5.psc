@@ -7,7 +7,7 @@ Function Fragment_0(ObjectReference akSpeakerRef)
 Actor akSpeaker = akSpeakerRef as Actor
 ;BEGIN CODE
 If GetOwningQuest().GetCurrentStageID() >= 15
-	; Enderal AllTogether: a line's fragment runs only on the game of the player who spoke, so the boat to Kor took them
+	; EAT: a line's fragment runs only on the game of the player who spoke, so the boat to Kor took them
 	; alone. The party comes along, as on Myrad or the Ark signposts.
 	If EnderalAllTogether.IsLoaded()
 		EnderalAllTogether.ShareTravel(NQ07.LandingMarkerKor)

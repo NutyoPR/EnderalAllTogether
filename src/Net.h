@@ -3,6 +3,10 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
+#include <utility>
+
+#include "Msg.h"
 
 // Talking to the other party members through Skyrim Together. Outgoing messages are queued and sent from the game
 // thread up to 60 times a second, packed: one send carries as many queued messages as fit in 256 bytes, separated by
@@ -11,7 +15,7 @@
 // Skyrim Together's thread and are handled on the game thread (DrainInbox).
 namespace EAT::Net
 {
-    using MessageHandler = std::function<void(std::uint32_t a_sender, std::string a_message)>;
+    using MessageHandler = std::function<void(std::uint32_t a_sender, std::string_view a_message)>;
     using PeerHandler = std::function<void(std::uint32_t a_player, bool a_joined)>;
 
     // Separates the messages packed into one send. Never part of a message (Queue refuses those).
@@ -26,8 +30,8 @@ namespace EAT::Net
     // wait behind everything else, so a scene release or a Myrad trip is never stuck behind it.
     void Queue(std::string a_message, std::uint32_t a_to = 0, bool a_bulk = false);
 
-    // Drops everything not yet sent (a save is loading: its messages belong to the old game).
-    void ClearOutbox();
+    // Drops everything not yet sent or handled (a save is loading: it belongs to the old game).
+    void ClearQueues();
 
     // Hands every received message to the handler, in order. Game thread, every frame.
     void DrainInbox();
@@ -35,8 +39,8 @@ namespace EAT::Net
     // Sends the next packet of queued messages, if the budget allows. Game thread, at most 60 times per second.
     void Pump();
 
-    bool InParty();
-    bool HasPeers();
+    bool          InParty();
+    bool          HasPeers();
     std::uint32_t LocalId();
 
     // The party member whose game is the reference for shared state and places NPCs in scenes: the Skyrim Together
@@ -55,4 +59,33 @@ namespace EAT::Net
 
     // Messages are split into chunks that fit the API's size limit.
     inline constexpr std::size_t kMaxMessage = 250;
+
+    // A state sent to one player in as few bulk messages as fit: each starts with the prefix, items are appended whole.
+    class Chunker
+    {
+    public:
+        Chunker(std::string_view a_prefix, std::uint32_t a_to) : _prefix(a_prefix), _to(a_to), _chunk(a_prefix) {}
+
+        void Add(std::string_view a_item)
+        {
+            if (_prefix.size() + a_item.size() > kMaxMessage) {
+                SKSE::log::warn("state item too long to send, skipped: {}", a_item.substr(0, 40));
+                return;
+            }
+            if (_chunk.size() + a_item.size() > kMaxMessage)
+                Flush();
+            _chunk += a_item;
+        }
+
+        void Flush()
+        {
+            if (_chunk.size() > _prefix.size())
+                Queue(std::exchange(_chunk, std::string(_prefix)), _to, true);
+        }
+
+    private:
+        std::string_view _prefix;
+        std::uint32_t    _to;
+        std::string      _chunk;
+    };
 }

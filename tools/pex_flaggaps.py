@@ -11,12 +11,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pex_stubs  # noqa: E402
-
-
-def user_flags(data):
-    """Bit index -> flag name, read from the header (before the objects)."""
-    return pex_stubs.read_header(pex_stubs.Reader(data))[1]
+import pex_dis  # noqa: E402
 
 
 def main():
@@ -26,7 +21,7 @@ def main():
         if not name.lower().endswith(".pex"):
             continue
         with open(os.path.join(folder, name), "rb") as f:
-            flags = user_flags(f.read())
+            flags = pex_dis.parse(f.read())[0].user_flags  # bit index -> flag name
         missing = [bit for bit in range(max(flags, default=-1) + 1) if bit not in flags]
         if missing:
             have = ", ".join(f"{bit}={flags[bit]}" for bit in sorted(flags))

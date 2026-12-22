@@ -12,7 +12,7 @@ endFunction
 ;=====================================================================================
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	STR_IsLocalTarget = (akTarget == Game.GetForm(0x14) as Actor)
+	STR_IsLocalTarget = (akTarget == Game.GetPlayer())
 	if !STR_IsLocalTarget
 		return
 	endif
@@ -26,7 +26,7 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 		iFrezyAttackTargetMarked = False
 		GoToState("MarkTargets")
 	Elseif _00E_A2_EldritchBloodGlobal.GetValueInt() == 1
-		; Enderal AllTogether: pressing Shout again ends the selection. This cast is a new effect, so its own
+		; EAT: pressing Shout again ends the selection. This cast is a new effect, so its own
 		; iFrenzyTargetMarked is always False and the old code cancelled the marked slave whenever this event ran before
 		; the old effect's OnEffectFinish. The old effect finishing does the work; only if it hasn't after a moment does
 		; this cast end the selection itself, judging by the marked slave alias rather than its own empty flag.
@@ -46,8 +46,8 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 		EndIf
 		Dispel()
 	Elseif _00E_A2_EldritchBloodGlobal.GetValueInt() == 2
-		; Enderal AllTogether: an older build never ran the AddEffect state, so a save can hold the selection mode
-		; forever (global stuck at 2, selection ability still on). A normal AddEffect ends within a moment.
+		; EAT: a save can hold the selection mode forever (global stuck at 2, selection ability still on) if
+		; the AddEffect state never ran. A normal AddEffect ends within a moment.
 		bEATEndingCast = True
 		Wait(2.0)
 		If _00E_A2_EldritchBloodGlobal.GetValueInt() == 2 && PlayerREF.HasSpell(_00E_A2_EldritchBloodAbSelectionSP)
@@ -60,7 +60,7 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	if akTarget != Game.GetForm(0x14) as Actor || bEATEndingCast ; Enderal AllTogether: a cast that only ended a selection
+	if akTarget != Game.GetPlayer() || bEATEndingCast ; EAT: a cast that only ended a selection
 		return
 	endif
 
@@ -85,7 +85,7 @@ EndFunction
 State MarkTargets
 
 	Event OnBeginState()
-		if !STR_IsLocalTarget ; Enderal AllTogether: GetTargetActor() is None once the effect is finishing
+		if !STR_IsLocalTarget ; EAT: GetTargetActor() is None once the effect is finishing
 			return
 		endif
 
@@ -113,7 +113,7 @@ State MarkTargets
 		MAGConjurePortal.Play(PlayerREF)
 		A2_EldritchBlood_PlayerForScript.EnterMarkingMode(1800, Self as _00E_A2_EldritchBloodPlayerSC)
 		Wait(0.5)
-		; Enderal AllTogether: not if the selection ended during the wait (NotMarkedClearUp already removed the effect and
+		; EAT: not if the selection ended during the wait (NotMarkedClearUp already removed the effect and
 		; would leave it on for good) or moved on to its effect.
 		If GetState() == "MarkTargets" && _00E_A2_EldritchBloodGlobal.GetValueInt() != 0
 			_00E_A2_EldritchBloodSelectionHoldIMOD.ApplyCrossFade(1.5)
@@ -126,7 +126,7 @@ EndState
 State AddEffect
 
 	Event OnBeginState()
-		if !STR_IsLocalTarget ; Enderal AllTogether: GetTargetActor() is None once the effect is finishing
+		if !STR_IsLocalTarget ; EAT: GetTargetActor() is None once the effect is finishing
 			return
 		endif
 
@@ -191,7 +191,7 @@ Function AddFrenzySpell()
 	
 	if A2_EldritchBlood_Victim.GetReference()
 		_00E_A2_EldritchBloodVictimSP.Cast(A2_EldritchBlood_Victim.GetReference(), A2_EldritchBlood_Victim.GetReference())
-		; Enderal AllTogether: Skyrim Together runs each NPC's AI on one player's game. The others turn the victim too,
+		; EAT: Skyrim Together runs each NPC's AI on one player's game. The others turn the victim too,
 		; so it works whoever's game controls it.
 		If EnderalAllTogether.IsLoaded()
 			EnderalAllTogether.ShareFrenzy(A2_EldritchBlood_Victim.GetActorReference(), A2_EldritchBlood_VictimTarget.GetActorReference(), iFrenzyDMGMult, iFrenzyDuration)
@@ -244,7 +244,7 @@ Function NotMarkedClearUp()
 		MarkingVictimRuneREF.Delete()
 	EndIf
 
-	; Enderal AllTogether: free the talent now, not after the wait: a Shout pressed during it found the selection still
+	; EAT: free the talent now, not after the wait: a Shout pressed during it found the selection still
 	; "running" and was used up ending it again. (Set after the wait it could also end a new selection started meanwhile.)
 	_00E_A2_EldritchBloodGlobal.SetValueInt(0)
 
@@ -367,7 +367,7 @@ EndFunction
 ;=====================================================================================
 
 bool hasAborted
-bool bEATEndingCast ; Enderal AllTogether: this cast only ended a selection (see OnEffectStart)
+bool bEATEndingCast ; EAT: this cast only ended a selection (see OnEffectStart)
 
 int iIndex
 int MarkingLP
@@ -441,6 +441,6 @@ Sound Property MAGConjurePortal Auto
 ImageSpaceModifier Property _00E_A2_EldritchBloodSelectionIntroIMOD Auto
 ImageSpaceModifier Property _00E_A2_EldritchBloodSelectionHoldIMOD Auto
 
-; Skyrim Together: STR mirrors this effect onto the caster's puppet on other clients. This flag marks
-; whether this copy runs on the local player; every event is skipped for the puppet's copy.
+; EAT: Skyrim Together copies this effect onto the caster's character on the other games. True when this copy is on
+; this game's own player; every event skips the other copies.
 Bool STR_IsLocalTarget = False

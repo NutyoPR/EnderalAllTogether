@@ -14,7 +14,7 @@ namespace EAT::Voice
     void Install();
 
     // Main thread: a line another player's game spoke.
-    void Apply(const std::string& a_message);
+    void Apply(std::uint32_t, std::string_view a_message);
 
     // Main menu, or a save about to load: stops the line playing and forgets the queue.
     void OnGameUnloaded();

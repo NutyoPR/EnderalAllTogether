@@ -27,7 +27,7 @@ namespace EAT::GlobalSync
     void Poll();
 
     // Applies a message from another player: a change ("A", "S", "M") or part of the leader's state ("N").
-    void Apply(std::uint32_t a_sender, const std::string& a_message);
+    void Apply(std::uint32_t a_sender, std::string_view a_message);
 
     // Sends this game's full state (in chunks) to one player who just joined.
     void QueueSnapshot(std::uint32_t a_to);

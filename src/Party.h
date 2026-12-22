@@ -16,7 +16,7 @@ namespace EAT::Party
     // Main thread: "X|release", "T|<marker>|<cell>|<worldspace>|<x>|<y>|<z>|<angle>" (or just "T|<marker>"), "W|mount" or
     // "E|1|<ms>" / "E|0" (Eye of the Storm started / ended) or "B|<victim>|<target>|<damage mult>|<seconds>" (Eldritch
     // Blood) from another player.
-    void Apply(std::uint32_t a_sender, const std::string& a_message);
+    void Apply(std::uint32_t a_sender, std::string_view a_message);
 
     // Main menu, or a save about to load: forget partners' slowdowns, pending resets, travel and frenzies.
     void OnGameUnloaded();

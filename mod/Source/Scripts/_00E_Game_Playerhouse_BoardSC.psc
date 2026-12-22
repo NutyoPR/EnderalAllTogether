@@ -35,14 +35,12 @@ endFunction
 
 function OnActivate(ObjectReference akActionRef)
 
-	; Enderal AllTogether: Skyrim Together replays a player's activation on the others' games: only the player who
-	; used the board gets its menu (and pays).
-	If akActionRef != PlayerREF
+	If akActionRef != PlayerREF ; EAT: only on the game of the player who used it, not where Skyrim Together replays it
 		Return
 	EndIf
 	
 	;backwards compatibility for saves prior patch 1.2.3.0
-	If (_00E_Game_Playerhouse_ArkMarket_Level01Linker.IsEnabled()) && _00E_FurniturePurchased.GetValue() < 1 ; Enderal AllTogether: never downgrade
+	If (_00E_Game_Playerhouse_ArkMarket_Level01Linker.IsEnabled()) && _00E_FurniturePurchased.GetValue() < 1 ; EAT: never downgrade
 		_00E_FurniturePurchased.SetValue(1)
 	EndIf
 	;backwards compatibility for saves prior patch 1.2.3.0
@@ -91,7 +89,7 @@ function OnActivate(ObjectReference akActionRef)
 		
 	elseif iButton == 4
 
-		; Enderal AllTogether: furniture is shared, the gold isn't. In co-op only furniture bought in this save can be
+		; EAT: furniture is shared, the gold isn't. In co-op only furniture bought in this save can be
 		; returned for a refund (the purchase level is set on everyone's game, so it can't tell who paid).
 		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop() && iEATPaidLevel < CurrentFurnitureLevel()
 			Debug.Notification("Only the player who bought this furniture can return it.")
@@ -140,7 +138,7 @@ endFunction
 
 Function ReturnAndRefund()
 
-	; Enderal AllTogether: the refund goes by this house's furniture, not by _00E_FurniturePurchased, which both Ark houses
+	; EAT: the refund goes by this house's furniture, not by _00E_FurniturePurchased, which both Ark houses
 	; share (buying in one house changed what returning furniture in the other paid back).
 	Int iLevel = CurrentFurnitureLevel()
 	DisableFurniture()
@@ -165,13 +163,13 @@ EndFunction
 
 
 ;=====================================================================================
-;              Enderal AllTogether: shared house furniture
+;              EAT: shared house furniture
 ;=====================================================================================
 ; Skyrim Together doesn't sync which furniture a house has. Purchases are shared with the party through the
-; Enderal AllTogether plugin, and every player's board applies the shared level when the house loads (or live,
+; EnderalAllTogether plugin, and every player's board applies the shared level when the house loads (or live,
 ; if it is loaded). Without the plugin nothing here does anything.
 
-Int iEATPaidLevel ; the furniture level bought on this board in this save (Enderal AllTogether)
+Int iEATPaidLevel ; the furniture level bought on this board in this save (EAT)
 
 String Function FurnitureKey()
 	Cell kCell = Self.GetParentCell()

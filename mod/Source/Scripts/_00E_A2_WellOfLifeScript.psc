@@ -8,7 +8,7 @@ Import _00E_TalentLibrary
 ;=====================================================================================
 
 Event OnEnterBleedout()
-	if GetTargetActor() != Game.GetForm(0x14) as Actor
+	if GetTargetActor() != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
 		return
 	endif
 
@@ -19,7 +19,7 @@ Event OnEnterBleedout()
 EndEvent
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
-	STR_IsLocalTarget = (akTarget == Game.GetForm(0x14) as Actor)
+	STR_IsLocalTarget = (akTarget == Game.GetPlayer())
 	if !STR_IsLocalTarget
 		return
 	endif
@@ -33,9 +33,9 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 EndEvent
 
 Event OnEffectFinish(Actor akTarget, Actor akCaster)
-	if akTarget != Game.GetForm(0x14) as Actor
-		return
-	endif
+	If akTarget != Game.GetPlayer() ; EAT: only for the player it's on, not their copy on the other games
+		Return
+	EndIf
 
 	AudioCategorySFXDeath.UnMute()
 	PlayerREF.GetActorBase().SetEssential(False)
@@ -132,6 +132,6 @@ Perk Property _00E_Class_Espionage_P09b_Talent_Ghostwalk3 Auto
 
 MagicEffect Property _50E_MSet_5Pieces_ME Auto
 
-; Skyrim Together: STR mirrors this effect onto the caster's puppet on other clients. This flag marks
-; whether this copy runs on the local player; every event is skipped for the puppet's copy.
+; EAT: Skyrim Together copies this effect onto the caster's character on the other games. True when this copy is on
+; this game's own player; every event skips the other copies.
 Bool STR_IsLocalTarget = False

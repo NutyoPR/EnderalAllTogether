@@ -15,7 +15,7 @@ Event OnActivate(ObjectReference akActionRef)
 		DoOnce = True
 	EndIf
 
-	; Enderal AllTogether: not if a party member's take of it is already in, on its way to removing it here (their
+	; EAT: not if a party member's take of it is already in, on its way to removing it here (their
 	; reward comes with it, RewardFromParty).
 	if akActionRef == Game.GetPlayer() && !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("magsym:" + Self.GetFormID(), -1) >= 0)
 
@@ -31,7 +31,7 @@ Event OnActivate(ObjectReference akActionRef)
 			Steam.UnlockAchievement("END_FETCHQUEST_01")
 		EndIf
 
-		; Enderal AllTogether: the symbol is gone for the party, and each party member gets the same reward
+		; EAT: the symbol is gone for the party, and each party member gets the same reward
 		; (EnderalAllTogether.OnShared -> RewardFromParty). The count comes with it (count * 100000 + EP): the synced
 		; _00E_MagicalSymbolsGlobalCollected can arrive a moment later.
 		If EnderalAllTogether.IsLoaded()
@@ -44,7 +44,7 @@ endEvent
 
 event OnLoad()
 
-	; Enderal AllTogether: a party member took this symbol while you were elsewhere
+	; EAT: a party member took this symbol while you were elsewhere
 	If !DoOnce && EnderalAllTogether.IsLoaded() && EnderalAllTogether.GetSharedValue("magsym:" + Self.GetFormID(), -1) >= 0
 		TakenByParty()
 		Return
@@ -75,29 +75,11 @@ Function TakenByParty()
 EndFunction
 
 ; A party member took a magical symbol (called by EnderalAllTogether.OnShared). Symbols aren't persistent, so the
-; reward can't depend on the symbol being loaded here: its forms are looked up instead. aiCount: the party's count with
-; this symbol (0 from an older version: the synced count here).
+; reward can't depend on the symbol being loaded here: its forms are looked up instead.
 Function RewardFromParty(Int aiRewardExp, Int aiCount = 0) global
 	GlobalVariable kCollected = Game.GetFormFromFile(0x0003CAE8, "Skyrim.esm") as GlobalVariable ; _00E_MagicalSymbolsGlobalCollected
 	Message kMessage = Game.GetFormFromFile(0x00040A7A, "Skyrim.esm") as Message ; _00E_Levelsystem_MagicalSymbolCollected
-	Sound kSound = Game.GetFormFromFile(0x0003CAE6, "Skyrim.esm") as Sound ; _00E_MagicalSymbolSound
-	If !kCollected
-		Return
-	EndIf
-	Int iCount = aiCount
-	If iCount <= 0
-		iCount = kCollected.GetValueInt()
-	EndIf
-	If kMessage
-		kMessage.Show(iCount, 100)
-	EndIf
-	If kSound
-		kSound.Play(Game.GetPlayer())
-	EndIf
-	_00E_EPHandler.GiveEp(aiRewardExp + iCount * 2)
-	If iCount == 100
-		Steam.UnlockAchievement("END_FETCHQUEST_01")
-	EndIf
+	EnderalAllTogether.RewardSymbol(kCollected, kMessage, 100, aiRewardExp, aiCount, "END_FETCHQUEST_01", 100)
 EndFunction
 
 ;=====================================================================================

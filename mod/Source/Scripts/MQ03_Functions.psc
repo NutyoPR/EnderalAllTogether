@@ -315,7 +315,7 @@ Event OnUpdate()
 	iIndex = iIndex - 1
 	ObjectReference StoneToDestroy = None
 	bool Saved = True
-	; Enderal AllTogether: a party member's timer can tick once more than there are stones, when the designated player's
+	; EAT: a party member's timer can tick once more than there are stones, when the designated player's
 	; last stone arrives after it (it only destroys stones on the designated player's game).
 	If iIndex >= 0
 		StoneToDestroy = _00E_MQ04_MagicStones.GetAt(iIndex) as ObjectReference
@@ -324,10 +324,10 @@ Event OnUpdate()
 	EndIf
 
 	if Self.GetCurrentStageID() < 60
-		; Enderal AllTogether: in co-op only the designated player's timer destroys stones, and shares each one. With a
+		; EAT: in co-op only the designated player's timer destroys stones, and shares each one. With a
 		; timer on every game, a stone saved on one could already be destroyed on the other, and the counters split.
 		; The others' timers keep running only to notice the end of the minigame.
-		Bool bDestroyHere = !(EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop()) || EnderalAllTogether.IsDesignatedPlayer()
+		Bool bDestroyHere = EnderalAllTogether.RunsHere()
 		if !(Saved) && bDestroyHere
 			StoneToDestroy.Activate(StoneToDestroy)
 			_00E_MQ04_StoneFragmentDestroyed.Show(StoneInterval as Int)
@@ -340,7 +340,7 @@ Event OnUpdate()
 			RegisterForSingleUpdate(StoneInterval) 
 		EndIf
 	Else
-		; Enderal AllTogether: the minigame ended (possibly in a party member's game): stop its music here too
+		; EAT: the minigame ended (possibly in a party member's game): stop its music here too
 		_00E_Music_CombatRegular.Remove()
 	EndIf
 

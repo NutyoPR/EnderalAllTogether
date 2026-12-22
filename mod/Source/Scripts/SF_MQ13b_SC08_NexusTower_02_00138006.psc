@@ -46,7 +46,7 @@ EndFunction
 
 _00E_MQ13b_Functions Property MQ13b Auto
 
-; Enderal AllTogether: phase 6's end rides the elevator up (MoveElevatorUp): controls off, and the player slides 500 units
+; EAT: phase 6's end rides the elevator up (MoveElevatorUp): controls off, and the player slides 500 units
 ; up. Only stage 80 (FadeOutAndSC09: moves everyone to the top and turns the controls back on) ends it. The leader's game
 ; sets stage 80 at phase 7's end and it reaches every game, so a member whose own copy of the scene runs behind got the
 ; ride after stage 80 had already moved them to the top: stuck without controls, sliding up through the floor.

@@ -77,10 +77,11 @@ after `SetUpReal` (01:34:45). A script whose Wait never returns stops there, and
 reaches `PlayerAIWalkStop`. These errors show up 35 times in that night's two logs. Whether Open Papyrus causes them isn't known yet. The scene logger
 below tells which one it is: whether SC2 began and ended on each game, and whether stage 21 arrived.
 
-Fix ideas, for after the logs:
+**The red screen is fixed** (`MQ06StartVision` in EnderalAllTogether.psc): everyone in the room gets the vision with the
+leader, not once stage 15 is done, and it's removed again if stage 15 comes during its 2 s intro.
 
-- Make `TurnActorsTranslucent` not start the loop once MQ06 is past stage 10, or have stage 20/21 remove the loop too.
-  That's a Papyrus patch to `_00E_MQ06_Functions`.
+Fix idea for the missing activation, for after the logs:
+
 - If SC2 stalls on the game that doesn't own its NPCs, have the leader's stage 21 carry everyone past it (stages already
   sync), or set 21 from `SetUpReal` after a timeout.
 

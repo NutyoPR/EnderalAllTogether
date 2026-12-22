@@ -1,23 +1,17 @@
 #include "GlobalSync.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <initializer_list>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
 #include "Net.h"
-#include "ObjectiveSync.h"
-#include "LineScripts.h"
 #include "Parse.h"
-#include "Party.h"
-#include "SceneLog.h"
-#include "SharedValues.h"
 #include "SyncList.h"
-#include "Voice.h"
-#include "Work.h"
 
 // Message format (text, one change per message, the leader's state chunked):
 //   A|name|delta             add a difference          (relationships, counters)
@@ -35,15 +29,15 @@ namespace EAT::GlobalSync
             float            last;  // the value we last saw or set; a difference means a change on this machine
         };
 
-        std::vector<Tracked>                    g_tracked;
+        std::vector<Tracked>                         g_tracked;
         std::unordered_map<std::string, std::size_t> g_byName;  // lower-case name -> index
-        bool                                    g_inGame = false;
+        bool                                         g_inGame = false;
 
         // AwaitState: until when this game's own changes wait at most, and when the leader's last state chunk came.
-        constexpr auto                          kAwaitAtMost = std::chrono::seconds(10);
-        constexpr auto                          kStateQuiet = std::chrono::seconds(2);
-        std::chrono::steady_clock::time_point   g_awaitUntil{};
-        std::chrono::steady_clock::time_point   g_lastStateChunk{};
+        constexpr auto                        kAwaitAtMost = std::chrono::seconds(10);
+        constexpr auto                        kStateQuiet = std::chrono::seconds(2);
+        std::chrono::steady_clock::time_point g_awaitUntil{};
+        std::chrono::steady_clock::time_point g_lastStateChunk{};
 
         // True while this game's changes wait for the leader's state.
         bool Awaiting()
@@ -58,7 +52,7 @@ namespace EAT::GlobalSync
                 SKSE::log::info("party state in: sending this game's changes again");
             else
                 SKSE::log::info("no party state after {}s: sending this game's changes again",
-                                std::chrono::duration_cast<std::chrono::seconds>(kAwaitAtMost).count());
+                    std::chrono::duration_cast<std::chrono::seconds>(kAwaitAtMost).count());
             g_awaitUntil = {};
             return false;
         }
@@ -120,14 +114,6 @@ namespace EAT::GlobalSync
     {
         g_inGame = false;
         g_awaitUntil = {};
-        Work::Clear();  // what scripts of the old game queued
-        Net::ClearOutbox();
-        ObjectiveSync::OnGameUnloaded();
-        Party::OnGameUnloaded();
-        Voice::OnGameUnloaded();
-        LineScripts::OnGameUnloaded();
-        SceneLog::OnGameUnloaded();
-        SharedValues::OnGameUnloaded();
     }
 
     bool InGame()
@@ -162,33 +148,30 @@ namespace EAT::GlobalSync
             switch (t.entry->mode) {
             case SyncMode::kRelationship:
             case SyncMode::kCounter:
-                Net::Queue(std::format("A|{}|{}", t.entry->name, value - t.last));
+                Net::Queue(std::format("{}{}|{}", Msg::kAddGlobal, t.entry->name, value - t.last));
                 break;
             case SyncMode::kSet:
-                Net::Queue(std::format("S|{}|{}", t.entry->name, value));
+                Net::Queue(std::format("{}{}|{}", Msg::kSetGlobal, t.entry->name, value));
                 break;
             case SyncMode::kMax:
-                Net::Queue(std::format("M|{}|{}", t.entry->name, value));
+                Net::Queue(std::format("{}{}|{}", Msg::kMaxGlobal, t.entry->name, value));
                 break;
             }
             t.last = value;
         }
     }
 
-    void Apply(std::uint32_t a_sender, const std::string& a_message)
+    void Apply(std::uint32_t a_sender, std::string_view a_message)
     {
-        if (!g_inGame || a_message.size() < 2 || a_message[1] != '|')
+        if (!g_inGame)
             return;
         Poll();  // send our own pending changes first, so applying this one doesn't swallow them
 
-        const char kind = a_message[0];
-        const std::string_view body = std::string_view(a_message).substr(2);
-
-        if (kind == 'N') {  // part of the leader's state
+        if (a_message.starts_with(Msg::kGlobals)) {  // part of the leader's state
             g_lastStateChunk = std::chrono::steady_clock::now();
-            for (const auto item : Split(body, ';')) {
+            for (const auto item : Split(Msg::Body(a_message, Msg::kGlobals), ';')) {
                 const auto eq = item.find('=');
-                float      value;
+                float      value = 0.0f;
                 if (eq == std::string_view::npos || !ParseNumber(item.substr(eq + 1), value))
                     continue;
                 if (const auto t = Find(item.substr(0, eq))) {
@@ -199,26 +182,26 @@ namespace EAT::GlobalSync
             return;
         }
 
+        std::string_view kind;
+        for (const auto prefix : { Msg::kAddGlobal, Msg::kSetGlobal, Msg::kMaxGlobal })
+            if (a_message.starts_with(prefix))
+                kind = prefix;
+        if (kind.empty())
+            return;
+        const auto body = Msg::Body(a_message, kind);
         const auto bar = body.find('|');
-        float      value;
+        float      value = 0.0f;
         if (bar == std::string_view::npos || !ParseNumber(body.substr(bar + 1), value))
             return;
         const auto t = Find(body.substr(0, bar));
         if (!t)
             return;
-        switch (kind) {
-        case 'A':
+        if (kind == Msg::kAddGlobal)
             t->global->value += value;
-            break;
-        case 'S':
+        else if (kind == Msg::kSetGlobal)
             t->global->value = value;
-            break;
-        case 'M':
+        else
             t->global->value = (std::max)(t->global->value, value);
-            break;
-        default:
-            return;
-        }
         t->last = t->global->value;  // our own change detection must not send it back
     }
 
@@ -226,16 +209,9 @@ namespace EAT::GlobalSync
     {
         if (!g_inGame)
             return;
-        std::string chunk = "N|";
-        for (const auto& t : g_tracked) {
-            auto item = std::format("{}={};", t.entry->name, t.global->value);
-            if (chunk.size() + item.size() > Net::kMaxMessage) {
-                Net::Queue(std::move(chunk), a_to, true);
-                chunk = "N|";
-            }
-            chunk += item;
-        }
-        if (chunk.size() > 2)
-            Net::Queue(std::move(chunk), a_to, true);
+        Net::Chunker chunks(Msg::kGlobals, a_to);
+        for (const auto& t : g_tracked)
+            chunks.Add(std::format("{}={};", t.entry->name, t.global->value));
+        chunks.Flush();
     }
 }

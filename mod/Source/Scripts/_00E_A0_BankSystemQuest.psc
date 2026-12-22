@@ -48,40 +48,8 @@ Bool Registered
 function Transfer(string TransferRate, string TransferAction)
 
 	bTransferInAction = True
-		EATRestoreBalance()
-		Deposited = iEATBalance ; Enderal AllTogether: your own balance, not whatever the shared box holds right now
+		UpdateZins()
 		GLBcurrent.setValue(Deposited)
-
-;	Zinsformel **********************************************************************************************
-
-		if Deposited < 100
-			ZinsPercent = 0.3
-		elseif Deposited > 99 && Deposited < 300
-			ZinsPercent = 0.5
-		elseif Deposited > 299 && Deposited < 400
-			ZinsPercent = 0.8
-		elseif Deposited > 399 && Deposited < 500
-			ZinsPercent = 1.2
-		elseif Deposited > 499 && Deposited < 600
-			ZinsPercent = 1.6
-		elseif Deposited > 599 && Deposited < 700
-			ZinsPercent = 1.9
-		elseif Deposited > 699 && Deposited < 800
-			ZinsPercent = 2.1
-		elseif Deposited > 799 && Deposited < 900
-			ZinsPercent = 2.4
-		elseif Deposited > 899 && Deposited < 1000
-			ZinsPercent = 2.6
-		elseif Deposited == 1000 || Deposited > 1000 
-			ZinsPercent = 2.8
-		endif
-					
-		Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
-		if Zins > 250
-			Zins = 250
-		endif
-		
-;	********************************************************************************************************
 
 		if TransferAction != "RecalculateZins"
 			If Registered == false 
@@ -116,7 +84,7 @@ function Transfer(string TransferRate, string TransferAction)
 						endif
 					endif
 				else
-					iMaxAmount = iEATBalance ; Enderal AllTogether: your own balance, not whatever the box holds right now
+					iMaxAmount = iEATBalance ; EAT: your own balance, not whatever the box holds right now
 					
 					if EnderalFunctions.TextInputEnabled()
 						CashFlow = (((Self as QUEST) as FORM) as UILIB_1).ShowTextInput(_00E_BankSystem_Withdraw_Comfy.GetName() + iMaxAmount + ")", iMaxAmount) as Int
@@ -179,7 +147,7 @@ function Transfer(string TransferRate, string TransferAction)
 					
 				Else
 				
-					; Enderal AllTogether: the balance in your save changes by the amount, then the box is put back to it. The
+					; EAT: the balance in your save changes by the amount, then the box is put back to it. The
 					; box itself can change while you type the amount (a partner entering the vault syncs its contents), so
 					; it is never read back as your balance.
 					if TransferAction == "Deposit"
@@ -215,40 +183,40 @@ function Transfer(string TransferRate, string TransferAction)
 		endif
 ENDfunction 
 
-Function ShowRootMenu()
-
+;	Zinsformel: the interest rate by balance, on your own balance (EAT: not whatever the shared box holds right now).
+Function UpdateZins()
 	EATRestoreBalance()
-	Deposited = iEATBalance ; Enderal AllTogether: the interest shown below goes by the current balance
-
+	Deposited = iEATBalance
 	if Deposited < 100
 		ZinsPercent = 0.3
-	elseif Deposited > 99 && Deposited < 300
+	elseif Deposited < 300
 		ZinsPercent = 0.5
-	elseif Deposited > 299 && Deposited < 400
+	elseif Deposited < 400
 		ZinsPercent = 0.8
-	elseif Deposited > 399 && Deposited < 500
+	elseif Deposited < 500
 		ZinsPercent = 1.2
-	elseif Deposited > 499 && Deposited < 600
+	elseif Deposited < 600
 		ZinsPercent = 1.6
-	elseif Deposited > 599 && Deposited < 700
+	elseif Deposited < 700
 		ZinsPercent = 1.9
-	elseif Deposited > 699 && Deposited < 800
+	elseif Deposited < 800
 		ZinsPercent = 2.1
-	elseif Deposited > 799 && Deposited < 900
+	elseif Deposited < 900
 		ZinsPercent = 2.4
-	elseif Deposited > 899 && Deposited < 1000
+	elseif Deposited < 1000
 		ZinsPercent = 2.6
-	elseif Deposited == 1000 || Deposited > 1000
+	else
 		ZinsPercent = 2.8
 	endif
-		
-	Zins = iEATBalance /100.0 *ZinsPercent ; Enderal AllTogether: interest on your own balance
-	
-	
+	Zins = iEATBalance / 100.0 * ZinsPercent
 	if Zins > 250
 		Zins = 250
-	endif		
+	endif
+EndFunction
 
+Function ShowRootMenu()
+
+	UpdateZins()
 	int iButton = _00E_BankSystem_Root.Show(iEATBalance, Zins, _00E_BankSystem_Beteiligungen.GetValue() as int, getplayer().GetItemCount(gold) as int)
 	
 	if iButton == 0
@@ -266,11 +234,11 @@ Event OnUpdateGameTime()
 
 	EATRestoreBalance()
 	ZinsHistory = ZinsHistory +Zins as int 
-	iEATBalance += (zins as int) + (_00E_BankSystem_Beteiligungen.GetValue() as int) ; Enderal AllTogether: into your balance
+	iEATBalance += (zins as int) + (_00E_BankSystem_Beteiligungen.GetValue() as int) ; EAT: into your balance
 	EATRestoreBalance()
 	Transfer("null", "RecalculateZins")
 	
-	if iEATBalance != 0 ; Enderal AllTogether: your own balance
+	if iEATBalance != 0 ; EAT: your own balance
 		RegisterForSingleUpdateGameTime(24)
 		
 		If !bDoneAchievement && iEATBalance >= 100000
@@ -289,15 +257,15 @@ ENDevent
 
 ; The bank keeps your gold as items in a deposit box in the Ark bank vault. Skyrim Together syncs container contents
 ; when a player enters a cell, and whoever enters first decides them for everyone, so the box could be emptied by a
-; partner's game (a 2500 gold deposit vanished). Your balance is now kept in your own save, and the box is put back to
+; partner's game. Your balance is now kept in your own save, and the box is put back to
 ; it before the bank reads it. Gold is personal in Skyrim Together, so the bank account is too.
 ; Deposits, withdrawals and interest change this balance; the box only mirrors it.
-int iEATBalance = -1 ; -1: not recorded yet (save from before this fix)
+int iEATBalance = -1 ; -1: not recorded yet (a save older than this)
 
 Function EATRestoreBalance()
 	int iBox = REFdepositBox.GetItemCount(Gold)
 	If iEATBalance < 0
-		; A save from before this fix that used the bank: the box is still this save's own, take it as the balance.
+		; An older save that used the bank: the box is still this save's own, take it as the balance.
 		; Never used here: the box may hold a partner's gold (synced when they entered the vault first), so start at 0.
 		If Registered || ZinsHistory > 0 || Deposited > 0
 			iEATBalance = iBox

@@ -13,6 +13,8 @@ so the PDB still matches OpenPapyrus.dll. A copy of the original is kept next to
 Usage: fix_openpapyrus_pdb.py path/to/OpenPapyrus.pdb [--check]
 Run it again after every Open Papyrus update (each update ships a new PDB). It is safe to run twice.
 """
+import os
+import pathlib
 import shutil
 import struct
 import sys
@@ -56,13 +58,10 @@ def text_size(msf, dbi):
     ec_size = struct.unpack_from("<i", dbi, 52)[0]
     opt_off = 64 + mod_size + sc_size + secmap_size + filei_size + tsm_size + ec_size
     sect_stream = struct.unpack_from("<H", dbi, opt_off + 5 * 2)[0]
-    sh = msf.stream(sect_stream)
-    for i in range(0, len(sh), 40):
-        name = sh[i:i + 8].rstrip(b"\0")
-        if i == 0:
-            vsize = struct.unpack_from("<I", sh, i + 8)[0]
-            return name, vsize
-    raise SystemExit("no section headers")
+    sh = msf.stream(sect_stream)  # 40-byte headers; the first one is .text
+    if len(sh) < 40:
+        raise SystemExit("no section headers")
+    return sh[:8].rstrip(b"\0"), struct.unpack_from("<I", sh, 8)[0]
 
 
 def modules(dbi):
@@ -82,7 +81,7 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit(__doc__)
     path, check = sys.argv[1], "--check" in sys.argv[2:]
-    data = bytearray(open(path, "rb").read())
+    data = bytearray(pathlib.Path(path).read_bytes())
     msf = Msf(bytes(data))
     dbi = msf.stream(3)
     sect_name, tsize = text_size(msf, dbi)
@@ -118,9 +117,7 @@ def main():
             print("nothing to fix")
         return
     backup = path + ".orig"
-    try:
-        open(backup, "rb").close()
-    except FileNotFoundError:
+    if not os.path.exists(backup):
         shutil.copy2(path, backup)
     with open(path, "r+b") as f:
         f.write(data)

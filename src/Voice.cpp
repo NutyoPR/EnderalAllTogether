@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Forms.h"
 #include "Net.h"
 #include "Parse.h"
 
@@ -22,8 +23,7 @@ namespace EAT::Voice
         // The same line played here moments ago (both games run the scene): don't play the partner's copy too.
         constexpr auto kSameLineWindow = std::chrono::seconds(20);
         // A scene line of the leader's NPC waits this long for this game's own copy of the scene to speak it (it usually
-        // runs the scene a moment later) before it plays here. The two games ran the Dust Pit's fight scenes one to two
-        // seconds apart (2026-12-21).
+        // runs the scene a moment later, one to two seconds in the Dust Pit) before it plays here.
         constexpr auto kSceneLineGrace = std::chrono::milliseconds(3000);
         // Subtitles stay at least this long, plus a little per character, when the voice is shorter or missing.
         constexpr auto kMinLine = std::chrono::milliseconds(1500);
@@ -65,7 +65,7 @@ namespace EAT::Voice
         // spawned at run time are 0xFF......).
         bool IsSharedRef(const RE::TESObjectREFR* a_ref)
         {
-            return a_ref && (a_ref->GetFormID() >> 24) != 0xFF;
+            return a_ref && !IsTemporary(a_ref->GetFormID());
         }
 
         bool IsTalkingActivator(const RE::TESObjectREFR* a_ref)
@@ -74,15 +74,6 @@ namespace EAT::Voice
                 return false;
             const auto base = a_ref->GetBaseObject();
             return base && base->Is(RE::FormType::TalkingActivator);
-        }
-
-        // A line of a scene's dialogue (its topic is a scene topic). A talking activator can't say whether it's in a
-        // scene the way an actor can, so the topic tells: the Dust Pit's commentator speaks his fight announcements
-        // this way, his remarks on single hits are plain Say lines.
-        bool IsSceneLine(const RE::TESTopicInfo* a_info)
-        {
-            const auto topic = a_info ? a_info->parentTopic : nullptr;
-            return topic && topic->data.subtype.get() == RE::DIALOGUE_DATA::Subtype::kScene;
         }
 
         // An NPC from the game files, not the player.
@@ -260,12 +251,14 @@ namespace EAT::Voice
                 // silent. Every game ran the commentator's scene and played the partner's copy at once, so a game a
                 // moment behind heard each announcement twice. Other activator lines: every game shares what it hears.
                 // An NPC's lines outside scenes aren't shared at all: they reach the others through Skyrim Together.
+                // A talking activator can't say whether it's in a scene the way an actor can: its topic tells (the Dust
+                // Pit's commentator announces fights in a scene, his remarks on single hits are plain Say lines).
                 const bool sceneLine = activator ? IsSceneLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID)) : InScene(npc);
                 const bool share = Net::HasPeersSnapshot() && (sceneLine ? Net::IsReferenceSnapshot() : activator);
                 if (share) {
                     if (activator)
                         SKSE::log::info("voice relay: {:X} says {:X}, sharing", speaker->GetFormID(), a_event->topicInfoFormID);
-                    Net::Queue(std::format("V|{:X}|{:X}", speaker->GetFormID(), a_event->topicInfoFormID));
+                    Net::Queue(std::format("{}{:X}|{:X}", Msg::kVoice, speaker->GetFormID(), a_event->topicInfoFormID));
                 }
                 return RE::BSEventNotifyControl::kContinue;
             }
@@ -278,10 +271,10 @@ namespace EAT::Voice
             events->AddEventSink<RE::TESTopicInfoEvent>(TopicSink::Get());
     }
 
-    void Apply(const std::string& a_message)
+    void Apply(std::uint32_t, std::string_view a_message)
     {
         // V|speaker|info
-        const auto body = std::string_view(a_message).substr(2);
+        const auto body = Msg::Body(a_message, Msg::kVoice);
         const auto bar = body.find('|');
         if (bar == std::string_view::npos)
             return;

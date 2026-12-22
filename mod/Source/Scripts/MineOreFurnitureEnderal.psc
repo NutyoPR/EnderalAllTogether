@@ -23,7 +23,7 @@ Event OnLoad()
 	BlockActivation(true)
 
 	If !PlayerREF ; Just in case
-		PlayerREF = Game.GetForm(0x14) as Actor
+		PlayerREF = Game.GetPlayer()
 	EndIf
 
 	if isFurnitureInUse()
@@ -34,7 +34,7 @@ endEvent
 Event OnUnload()
 	; safety measures
 	If !PlayerREF ; Just in case
-		PlayerREF = Game.GetForm(0x14) as Actor
+		PlayerREF = Game.GetPlayer()
 	EndIf
 
 	UnregisterForEvents()
@@ -47,7 +47,7 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 	
 	;if the animation event we've recieved is addToInventory activate our mineOreVein with
 	;the furniture as the activator to tell it to pay out ore
-	; Enderal AllTogether: only pay out for an ore vein this game activated (in co-op the events can arrive with none
+	; EAT: only pay out for an ore vein this game activated (in co-op the events can arrive with none
 	; set: None.Activate() spam).
 	if asEventName == "AddToInventory" && lastActivateRef
 		;PlayerREF.AddItem(Resource, ResourceCount)

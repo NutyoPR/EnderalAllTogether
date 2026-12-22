@@ -6,6 +6,7 @@
 #include <deque>
 #include <mutex>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include "SkyrimTogether.h"
@@ -42,6 +43,7 @@ namespace EAT::Net
         PeerHandler                   g_onPeer;
         std::mutex                    g_lock;
         std::set<std::uint32_t>       g_peers;
+        bool                          g_wasInParty = false;
         std::deque<Packet>            g_urgent;
         std::deque<Packet>            g_bulk;
         std::vector<Packet>           g_inbox;  // received, not yet handled (DrainInbox)
@@ -149,24 +151,26 @@ namespace EAT::Net
         // Alone (in no party, or the only one in it), a message for the whole party reaches nobody: the send would only
         // use up the budget. Peers as of this frame (the snapshot: callers include script threads). "R" goes anyway: it is
         // queued the moment someone joins, possibly before this frame's snapshot.
-        if (a_to == 0 && !g_peersSnapshot && a_message != "R")
+        const bool askState = a_message == Msg::kAskState;
+        if (a_to == 0 && !g_peersSnapshot && !askState)
             return;
         std::scoped_lock l(g_lock);
-        auto& queue = a_bulk ? g_bulk : g_urgent;
-        if (a_message == "R")  // one pending state request is enough
+        auto&            queue = a_bulk ? g_bulk : g_urgent;
+        if (askState)  // one pending state request is enough
             for (const auto& queued : queue)
-                if (queued.bytes == "R" && queued.peer == a_to)
+                if (queued.bytes == Msg::kAskState && queued.peer == a_to)
                     return;
         if (queue.size() >= kMaxQueued)
             queue.pop_front();
         queue.push_back({ a_to, std::move(a_message) });
     }
 
-    void ClearOutbox()
+    void ClearQueues()
     {
         std::scoped_lock l(g_lock);
         g_urgent.clear();
         g_bulk.clear();
+        g_inbox.clear();
     }
 
     void DrainInbox()
@@ -183,7 +187,7 @@ namespace EAT::Net
             for (std::size_t pos = 0; pos <= packet.bytes.size();) {
                 const auto end = (std::min)(packet.bytes.find(kSeparator, pos), packet.bytes.size());
                 if (end > pos)
-                    g_onMessage(packet.peer, packet.bytes.substr(pos, end - pos));
+                    g_onMessage(packet.peer, std::string_view(packet.bytes).substr(pos, end - pos));
                 pos = end + 1;
             }
         }
@@ -222,7 +226,7 @@ namespace EAT::Net
             if (const auto now = std::chrono::steady_clock::now(); now - lastLogged > std::chrono::minutes(1)) {
                 lastLogged = now;
                 SKSE::log::info("message not sent ({}): {}", result == SkyrimTogether::SendResult::kNotConnected ? "not connected" : "not in a party",
-                                packet.substr(0, 40));
+                    packet.substr(0, 40));
             }
         }
     }
@@ -234,13 +238,13 @@ namespace EAT::Net
 
     bool HasPeers()
     {
-        const bool inParty = InParty();
+        const bool       inParty = InParty();
         std::scoped_lock l(g_lock);
-        if (!inParty) {
-            g_peers.clear();  // left the party: forget its members (rejoining reports them again)
-            return false;
-        }
-        return !g_peers.empty();
+        // Left the party: forget its members (rejoining reports them again). Only then: the first ones can be reported just
+        // before IsInParty turns true, and only once.
+        if (std::exchange(g_wasInParty, inParty) && !inParty)
+            g_peers.clear();
+        return inParty && !g_peers.empty();
     }
 
     std::uint32_t LocalId()

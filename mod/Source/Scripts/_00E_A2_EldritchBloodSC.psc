@@ -24,11 +24,11 @@ EndEvent
 
 Event OnEffectStart(Actor akTarget, Actor akCaster)
 
-	Actor PlayerRef = Game.GetForm(0x14) as Actor
+	Actor PlayerRef = Game.GetPlayer()
 	TalentLevel = GetPlayerTalentLevel(_00E_Class_LifeAndDeath_P09b_Talent_EldritchBlood, _00E_Class_LifeAndDeath_P09b_Talent_EldritchBlood2, _00E_Class_LifeAndDeath_P09b_Talent_EldritchBlood3)
 	
 	Victim = akTarget
-	; Enderal AllTogether: the caster's game already holds the victim in this alias (it marked it). On the other games
+	; EAT: the caster's game already holds the victim in this alias (it marked it). On the other games
 	; this effect runs only so the game that controls the victim's AI turns it (EnderalAllTogether.FrenzyFromPartner),
 	; and leaves the talent's aliases and camera alone: they belong to that player's own Eldritch Blood.
 	bEATOwnCast = A2_EldritchBlood_Victim.GetActorReference() == akTarget
@@ -66,7 +66,7 @@ Event OnEffectStart(Actor akTarget, Actor akCaster)
 	
 	Victim.StopCombat()
 	
-	; Enderal AllTogether: on a partner's game the marked target comes with the frenzy (FrenzyFromPartner), and this
+	; EAT: on a partner's game the marked target comes with the frenzy (FrenzyFromPartner), and this
 	; player's own combat target has nothing to do with it: without a marked target the victim picks its own fight.
 	If bEATOwnCast && A2_EldritchBlood_VictimTarget.GetActorReference()
 		Victim.StartCombat(A2_EldritchBlood_VictimTarget.GetActorReference())
@@ -83,7 +83,7 @@ Event OnEffectFinish(Actor akTarget, Actor akCaster)
 	Victim.SetActorValue("destructionpowermod", fInitialDestructionPowerMod)
 
 	_00E_A2_EldritchBloodMarkedFXS.Stop(Victim)
-	; Enderal AllTogether, see OnEffectStart. Only while the alias still holds this victim: a new Eldritch Blood cast
+	; EAT, see OnEffectStart. Only while the alias still holds this victim: a new Eldritch Blood cast
 	; meanwhile holds its own victim there.
 	If bEATOwnCast && A2_EldritchBlood_Victim.GetActorReference() == Victim
 		A2_EldritchBlood_Victim.Clear()
@@ -113,7 +113,7 @@ EndEvent
 
 Event OnDying(Actor akKiller)
 	
-	If bEATOwnCast ; Enderal AllTogether: the explosion happens once, on the caster's game
+	If bEATOwnCast ; EAT: the explosion happens once, on the caster's game
 		Explode()
 	EndIf
 	Self.Dispel()
@@ -124,7 +124,7 @@ EndEvent
 ;              							FUNCTIONS                  					 
 ;=====================================================================================
 
-Function AdjustDamageMult(Actor akVictim) ; Enderal AllTogether: renamed from Victim (shadowed the script variable)
+Function AdjustDamageMult(Actor akVictim) ; EAT: renamed from Victim (shadowed the script variable)
 
 	float iDamageMultiplicator = GetMagnitude()
 	

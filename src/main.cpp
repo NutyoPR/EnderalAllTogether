@@ -18,14 +18,19 @@
 // Joining: a game that loads a save in a party, or joins one, asks the leader for the party's state ("R") and takes
 // it as it is: the leader's game is the reference. After that every change is sent the moment it happens. Playing by
 // Skyrim Together's rules (always together, one leader) nothing else is needed to stay in step.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <functional>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "GlobalSync.h"
 #include "Keys.h"
 #include "LineScripts.h"
+#include "Msg.h"
 #include "Net.h"
 #include "ObjectiveSync.h"
 #include "Papyrus.h"
@@ -40,9 +45,9 @@ namespace
 {
     using namespace std::chrono;
 
-    // The network side runs at most this often (the server's tick at 60 Hz), with the polls, so at 120 fps they don't
-    // run twice per network tick for nothing.
-    constexpr auto kNetPeriod = microseconds(16667);
+    // The network side runs at most this often (about the server's 60 Hz tick), with the polls, so at 120 fps they don't
+    // run on every frame. A little under 16.7 ms: at a 60 fps cap, frame time jitter would otherwise skip every other frame.
+    constexpr auto kNetPeriod = milliseconds(15);
 
     std::atomic<bool>          g_frameQueued{ false };
     steady_clock::time_point   g_lastNetTick{};  // main thread
@@ -68,34 +73,70 @@ namespace
         EAT::ObjectiveSync::QueueSnapshot(a_to);
     }
 
-    // Main thread: a message from another player.
-    void Dispatch(std::uint32_t a_sender, const std::string& a_message)
+    // Main thread: a message from another player, handed to the module that owns its prefix (Msg.h).
+    void Dispatch(std::uint32_t a_sender, std::string_view a_message)
+    {
+        using namespace EAT;
+        if (!GlobalSync::InGame())
+            return;
+        if (a_message == Msg::kAskState) {
+            if (Net::IsReference())
+                SendState(a_sender);
+            return;
+        }
+        using Apply = void (*)(std::uint32_t, std::string_view);
+        static constexpr std::pair<std::string_view, Apply> kRoutes[] = {
+            { Msg::kRelease, Party::Apply },
+            { Msg::kTravel, Party::Apply },
+            { Msg::kMountReset, Party::Apply },
+            { Msg::kSlowTime, Party::Apply },
+            { Msg::kFrenzy, Party::Apply },
+            { Msg::kSceneStep, Party::Apply },
+            { Msg::kVoice, Voice::Apply },
+            { Msg::kLineScript, LineScripts::Apply },
+            { Msg::kObjective, ObjectiveSync::Apply },
+            { Msg::kObjectives, ObjectiveSync::Apply },
+            { Msg::kValue, SharedValues::Apply },
+            { Msg::kCount, SharedValues::Apply },
+            { Msg::kValues, SharedValues::Apply },
+            { Msg::kAddGlobal, GlobalSync::Apply },
+            { Msg::kSetGlobal, GlobalSync::Apply },
+            { Msg::kMaxGlobal, GlobalSync::Apply },
+            { Msg::kGlobals, GlobalSync::Apply },
+        };
+        static_assert(
+            [] {
+                for (const auto prefix : Msg::kAll)
+                    if (prefix != Msg::kAskState && std::ranges::count(kRoutes, prefix, &std::pair<std::string_view, Apply>::first) != 1)
+                        return false;
+                return std::size(kRoutes) + 1 == Msg::kAll.size();
+            }(),
+            "every prefix in Msg.h needs exactly one route (kAskState is handled above)");
+        for (const auto& [prefix, apply] : kRoutes)
+            if (a_message.starts_with(prefix))
+                return apply(a_sender, a_message);
+    }
+
+    // Main menu, a save about to load or a new game: the old game's state goes, in every module (once).
+    void OnGameUnloaded()
     {
         if (!EAT::GlobalSync::InGame())
             return;
-        if (a_message == "R") {  // someone just loaded or joined and asks for the party's state
-            if (EAT::Net::IsReference())
-                SendState(a_sender);
-        } else if (a_message.starts_with("X|") || a_message.starts_with("T|") || a_message.starts_with("W|") ||
-                   a_message.starts_with("E|") || a_message.starts_with("B|") || a_message.starts_with("P|")) {
-            EAT::Party::Apply(a_sender, a_message);
-        } else if (a_message.starts_with("V|")) {
-            EAT::Voice::Apply(a_message);
-        } else if (a_message.starts_with("L|")) {
-            EAT::LineScripts::Apply(a_message);
-        } else if (a_message.starts_with("O|") || a_message.starts_with("ON|")) {
-            EAT::ObjectiveSync::Apply(a_message);
-        } else if (a_message.starts_with("K|") || a_message.starts_with("KC|") || a_message.starts_with("KN|")) {
-            EAT::SharedValues::Apply(a_sender, a_message);
-        } else {
-            EAT::GlobalSync::Apply(a_sender, a_message);
-        }
+        EAT::GlobalSync::OnGameUnloaded();
+        EAT::Work::Clear();  // what scripts of the old game queued
+        EAT::Net::ClearQueues();
+        EAT::ObjectiveSync::OnGameUnloaded();
+        EAT::Party::OnGameUnloaded();
+        EAT::Voice::OnGameUnloaded();
+        EAT::LineScripts::OnGameUnloaded();
+        EAT::SceneLog::OnGameUnloaded();
+        EAT::SharedValues::OnGameUnloaded();
     }
 
     void AskForState(const char* a_why)
     {
         SKSE::log::info("{}: asking the leader for the party's state", a_why);
-        EAT::Net::Queue("R");
+        EAT::Net::Queue(std::string(EAT::Msg::kAskState));
         EAT::GlobalSync::AwaitState();
     }
 
@@ -143,9 +184,8 @@ namespace
     void Frame()
     {
         const bool connected = EAT::Net::IsConnected();
-        // For IsDesignatedPlayer, ShareTravel and the like on script threads. At the network's 60 Hz, not every frame
-        // (at 144 fps that was more than twice as often for nothing), and also in menus: scripts still run there. Never
-        // settled once: the leader changes when they leave or drop, and the party when someone joins or it ends.
+        // For IsDesignatedPlayer, ShareTravel and the like on script threads: at the network's 60 Hz, menus included
+        // (scripts run there too), and always (the leader and the party can change at any time).
         if (const auto now = steady_clock::now(); connected && now - g_lastRefresh >= kNetPeriod) {
             g_lastRefresh = now;
             EAT::Net::RefreshSnapshots();
@@ -159,10 +199,11 @@ namespace
         g_onMainMenu = onMainMenu;
         if (mainMenuOpened && EAT::GlobalSync::InGame()) {
             SKSE::log::info("back on the main menu");
-            EAT::GlobalSync::OnGameUnloaded();
+            OnGameUnloaded();
         }
-        if (connected)
-            EAT::Net::DrainInbox();  // in menus too: received messages, in order (Dispatch drops them outside a game)
+        // In menus too, not during a loading screen (a release or a scene step mid-load): they wait in the inbox.
+        if (connected && !(ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)))
+            EAT::Net::DrainInbox();
         if (!InWorld())
             return;
         EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
@@ -200,7 +241,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
-    EAT::SharedValues::RegisterSerialization();
+    EAT::SharedValues::RegisterSerialization(OnGameUnloaded);
 
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* a_msg) {
         switch (a_msg->type) {
@@ -212,7 +253,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::LineScripts::Install();
             EAT::SceneLog::Install();
             EAT::Net::Connect(
-                [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
+                Dispatch,  // game thread (DrainInbox)
                 [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
                     if (!a_joined)
                         AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });
@@ -221,7 +262,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             std::thread(Worker).detach();
             break;
         case SKSE::MessagingInterface::kPreLoadGame:
-            EAT::GlobalSync::OnGameUnloaded();
+            OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
             if (a_msg->data)  // the load worked (a failed one leaves the game on the main menu)

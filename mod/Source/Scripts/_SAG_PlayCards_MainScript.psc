@@ -24,7 +24,7 @@ Function OpenCardInterface(_00E_TavernGames_GamlingTableSC objGamblingTableRef)
         Opponent.GetReference().Enable()
     endif
     
-    EATHostStart(EAT_CARDS, Opponent.GetReference()) ; Enderal AllTogether: party members can watch
+    EATHostStart(EAT_CARDS, Opponent.GetReference()) ; EAT: party members can watch
     Commentator.Say(GenericDialogue_Gambling_StartGameTopic)
     
     Utility.Wait(5)
@@ -78,7 +78,7 @@ int Function Step01() ; place your bet
     if PlayerBet <= 0
 		FinishGameAndClearUp()
 	elseif PlayerBet > MaxBet
-		Return Step01() ; Enderal AllTogether: the bet asked again is the bet
+		Return Step01() ; EAT: the bet asked again is the bet
 	else
     PlayerPurse.EnableNoWait(true)
     OpponentBet = utility.RandomInt(PlayerBet +(-3) , PlayerBet +5)
@@ -627,7 +627,7 @@ MiscObject Property Gold001 Auto
 ObjectReference Property BeeHive Auto
 
 ;=====================================================================================
-; Enderal AllTogether: watching a party member's tavern game (Battle of Treomar here, Morala's Dice in
+; EAT: watching a party member's tavern game (Battle of Treomar here, Morala's Dice in
 ; _SAG_Activ_DiceBlackJackMainsScript). Only the player who sat down plays; the table is locked for the others while
 ; that game runs (_00E_TavernGames_GamlingTableSC).
 ; The player's game shares, through EnderalAllTogether.ShareValue:
@@ -681,7 +681,7 @@ Function EATHostStart(int aiGame, ObjectReference akOpponent)
 		return
 	EndIf
 	iEATHostToken = Utility.RandomInt(1, 2000000000)
-	iEATSeq = 0
+	iEATSeq = EnderalAllTogether.GetSharedValue("tg:step", 0) / 100 ; goes on from the last game: a repeated value isn't sent
 	EnderalAllTogether.ShareValue("tg:game", aiGame)
 	If akOpponent
 		EnderalAllTogether.ShareValue("tg:opp", akOpponent.GetFormID())
@@ -770,7 +770,7 @@ Function EATOnShared(String asKey, int aiValue)
 		If EATPartnerPlaying()
 			EATNotify(aiValue % 100)
 		EndIf
-	ElseIf StringUtil.Find(asKey, "tg:g") == 0
+	ElseIf StringUtil.Find(asKey, "tg:g") == 0 && asKey != "tg:game" ; tg:g<group>, not the game's own key
 		If bEATWatching
 			EATMirror(StringUtil.Substring(asKey, 4) as int, aiValue - 1)
 		EndIf
@@ -989,7 +989,7 @@ Function EATHideOthers(bool abHide)
 		While n > 0
 			n -= 1
 			Actor kActor = kCell.GetNthRef(n, 62) as Actor
-			If kActor && kActor != PlayerRef && kActor.IsEnabled() && EnderalAllTogether.IsOtherPlayer(kActor)
+			If kActor && kActor != PlayerRef && kActor.IsEnabled() && EnderalAllTogether.IsPartner(kActor)
 				int i = kEATHidden.Find(kActor)
 				If i < 0
 					i = kEATHidden.Find(None)

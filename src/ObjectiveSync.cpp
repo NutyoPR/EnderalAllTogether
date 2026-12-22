@@ -202,9 +202,8 @@ namespace EAT::ObjectiveSync
         });
     }
 
-    void Apply(const std::string& a_message)
+    void Apply(std::uint32_t, std::string_view text)
     {
-        const std::string_view text(a_message);
         // "ON|<quest>:<objective>=<state>;..." (catch-up, packed) or "O|<quest>|<objective>|<state>" (one change)
         if (text.starts_with(Msg::kObjectives)) {
             for (const auto item : Split(Msg::Body(text, Msg::kObjectives), ';')) {

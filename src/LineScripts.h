@@ -17,7 +17,7 @@ namespace EAT::LineScripts
     void Install();
 
     // Main thread: a line of the leader's conversation.
-    void Apply(const std::string& a_message);
+    void Apply(std::uint32_t, std::string_view a_message);
 
     // Main thread, up to 60 times per second: notices when the party dialogue menu was last up.
     void Tick();

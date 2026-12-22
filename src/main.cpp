@@ -73,7 +73,7 @@ namespace
     }
 
     // Main thread: a message from another player, handed to the module that owns its prefix (Msg.h).
-    void Dispatch(std::uint32_t a_sender, const std::string& a_message)
+    void Dispatch(std::uint32_t a_sender, std::string_view a_message)
     {
         using namespace EAT;
         if (!GlobalSync::InGame())
@@ -83,7 +83,7 @@ namespace
                 SendState(a_sender);
             return;
         }
-        using Apply = void (*)(std::uint32_t, const std::string&);
+        using Apply = void (*)(std::uint32_t, std::string_view);
         static constexpr std::pair<std::string_view, Apply> kRoutes[] = {
             { Msg::kRelease, Party::Apply },
             { Msg::kTravel, Party::Apply },
@@ -91,10 +91,10 @@ namespace
             { Msg::kSlowTime, Party::Apply },
             { Msg::kFrenzy, Party::Apply },
             { Msg::kSceneStep, Party::Apply },
-            { Msg::kVoice, [](std::uint32_t, const std::string& a_text) { Voice::Apply(a_text); } },
-            { Msg::kLineScript, [](std::uint32_t, const std::string& a_text) { LineScripts::Apply(a_text); } },
-            { Msg::kObjective, [](std::uint32_t, const std::string& a_text) { ObjectiveSync::Apply(a_text); } },
-            { Msg::kObjectives, [](std::uint32_t, const std::string& a_text) { ObjectiveSync::Apply(a_text); } },
+            { Msg::kVoice, Voice::Apply },
+            { Msg::kLineScript, LineScripts::Apply },
+            { Msg::kObjective, ObjectiveSync::Apply },
+            { Msg::kObjectives, ObjectiveSync::Apply },
             { Msg::kValue, SharedValues::Apply },
             { Msg::kCount, SharedValues::Apply },
             { Msg::kValues, SharedValues::Apply },
@@ -245,7 +245,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             EAT::LineScripts::Install();
             EAT::SceneLog::Install();
             EAT::Net::Connect(
-                [](std::uint32_t a_sender, std::string a_message) { Dispatch(a_sender, a_message); },  // game thread (DrainInbox)
+                Dispatch,  // game thread (DrainInbox)
                 [](std::uint32_t a_player, bool a_joined) {  // Skyrim Together's thread; joining is noticed in Tick (HasPeers)
                     if (!a_joined)
                         AddTask([a_player] { EAT::Party::OnPeerLeft(a_player); });

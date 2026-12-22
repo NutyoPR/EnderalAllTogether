@@ -161,7 +161,7 @@ namespace EAT::GlobalSync
         }
     }
 
-    void Apply(std::uint32_t a_sender, const std::string& a_message)
+    void Apply(std::uint32_t a_sender, std::string_view a_message)
     {
         if (!g_inGame)
             return;

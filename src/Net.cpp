@@ -184,7 +184,7 @@ namespace EAT::Net
             for (std::size_t pos = 0; pos <= packet.bytes.size();) {
                 const auto end = (std::min)(packet.bytes.find(kSeparator, pos), packet.bytes.size());
                 if (end > pos)
-                    g_onMessage(packet.peer, packet.bytes.substr(pos, end - pos));
+                    g_onMessage(packet.peer, std::string_view(packet.bytes).substr(pos, end - pos));
                 pos = end + 1;
             }
         }

@@ -15,7 +15,7 @@
 // Skyrim Together's thread and are handled on the game thread (DrainInbox).
 namespace EAT::Net
 {
-    using MessageHandler = std::function<void(std::uint32_t a_sender, std::string a_message)>;
+    using MessageHandler = std::function<void(std::uint32_t a_sender, std::string_view a_message)>;
     using PeerHandler = std::function<void(std::uint32_t a_player, bool a_joined)>;
 
     // Separates the messages packed into one send. Never part of a message (Queue refuses those).
@@ -66,8 +66,12 @@ namespace EAT::Net
     public:
         Chunker(std::string_view a_prefix, std::uint32_t a_to) : _prefix(a_prefix), _to(a_to), _chunk(a_prefix) {}
 
-        void Add(const std::string& a_item)
+        void Add(std::string_view a_item)
         {
+            if (_prefix.size() + a_item.size() > kMaxMessage) {
+                SKSE::log::warn("state item too long to send, skipped: {}", a_item.substr(0, 40));
+                return;
+            }
             if (_chunk.size() + a_item.size() > kMaxMessage)
                 Flush();
             _chunk += a_item;

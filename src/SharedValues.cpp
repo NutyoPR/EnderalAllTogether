@@ -162,38 +162,35 @@ namespace EAT::SharedValues
             return a_intfc->ReadRecordData(&a_count, sizeof(a_count)) && a_count <= kMaxSavedValues;
         }
 
-        void Save(SKSE::SerializationInterface* a_intfc)
+        // Never more than a load reads back (ReadCount refuses the whole record past kMaxSavedValues): the rest is lost,
+        // not everything.
+        template <class Map, class Keep>
+        bool WriteRecord(SKSE::SerializationInterface* a_intfc, std::uint32_t a_type, std::uint32_t a_version, const Map& a_values, Keep a_keep)
         {
-            std::scoped_lock l(g_lock);
-            if (!a_intfc->OpenRecord(kRecordValues, kRecordVersion))
-                return;
-            // Never more than a load reads back (ReadCount refuses the whole record past kMaxSavedValues): the rest is lost,
-            // not everything.
-            auto count = static_cast<std::uint32_t>(std::ranges::count_if(g_values, [](const auto& a_entry) { return IsSaved(a_entry.first); }));
-            if (count > kMaxSavedValues || g_local.size() > kMaxSavedValues)
-                SKSE::log::error("{} shared and {} own values: only the first {} of each are saved", count, g_local.size(), kMaxSavedValues);
-            count = (std::min)(count, kMaxSavedValues);
+            if (!a_intfc->OpenRecord(a_type, a_version))
+                return false;
+            const auto total = static_cast<std::uint32_t>(std::ranges::count_if(a_values, [&](const auto& a_entry) { return a_keep(a_entry.first); }));
+            if (total > kMaxSavedValues)
+                SKSE::log::error("{} values in record {:X}: only the first {} are saved", total, a_type, kMaxSavedValues);
+            const auto count = (std::min)(total, kMaxSavedValues);
             a_intfc->WriteRecordData(count);
             std::uint32_t written = 0;
-            for (const auto& [key, value] : g_values) {
-                if (!IsSaved(key))
+            for (const auto& [key, value] : a_values) {
+                if (!a_keep(key))
                     continue;
                 if (written++ == count)
                     break;
                 WriteKey(a_intfc, key);
                 a_intfc->WriteRecordData(value);
             }
-            if (!a_intfc->OpenRecord(kRecordLocal, kRecordLocalVersion))
-                return;
-            const auto localCount = (std::min)(static_cast<std::uint32_t>(g_local.size()), kMaxSavedValues);
-            a_intfc->WriteRecordData(localCount);
-            std::uint32_t localWritten = 0;
-            for (const auto& [key, value] : g_local) {
-                if (localWritten++ == localCount)
-                    break;
-                WriteKey(a_intfc, key);
-                a_intfc->WriteRecordData(value);
-            }
+            return true;
+        }
+
+        void Save(SKSE::SerializationInterface* a_intfc)
+        {
+            std::scoped_lock l(g_lock);
+            if (WriteRecord(a_intfc, kRecordValues, kRecordVersion, g_values, IsSaved))
+                WriteRecord(a_intfc, kRecordLocal, kRecordLocalVersion, g_local, [](const auto&) { return true; });
         }
 
         void Load(SKSE::SerializationInterface* a_intfc)
@@ -287,7 +284,7 @@ namespace EAT::SharedValues
         serialization->SetRevertCallback(Revert);
     }
 
-    void Apply(std::uint32_t a_sender, const std::string& a_message)
+    void Apply(std::uint32_t a_sender, std::string_view a_message)
     {
         // K|key|value  or  KN|key=value;key=value  or  KC|count:key|difference
         if (a_message.starts_with(Msg::kCount)) {

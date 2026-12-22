@@ -421,7 +421,7 @@ namespace EAT::Party
 
         // ---- messages from the party (Apply) ----
         // B|victim|target|mult|seconds: a partner's Eldritch Blood.
-        void ReceiveFrenzy(const std::string& a_message)
+        void ReceiveFrenzy(std::string_view a_message)
         {
             const auto   parts = Split(Msg::Body(a_message, Msg::kFrenzy), '|');
             RE::FormID   victimId = 0, targetId = 0;
@@ -461,7 +461,7 @@ namespace EAT::Party
         }
 
         // T|marker, or T|marker|cell|worldspace|x|y|z|angle z: a partner travelled (ShareTravel).
-        void ReceiveTravel(const std::string& a_message)
+        void ReceiveTravel(std::string_view a_message)
         {
             const auto parts = Split(Msg::Body(a_message, Msg::kTravel), '|');
             const auto hex = [](std::string_view a_text, RE::FormID& a_out) { return ParseNumber(a_text, a_out, 16); };
@@ -538,7 +538,7 @@ namespace EAT::Party
         g_surrenderUntil = 0;
     }
 
-    void Apply(std::uint32_t a_sender, const std::string& a_message)
+    void Apply(std::uint32_t a_sender, std::string_view a_message)
     {
         if (a_message.starts_with(Msg::kFrenzy)) {
             ReceiveFrenzy(a_message);

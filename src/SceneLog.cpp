@@ -114,8 +114,7 @@ namespace EAT::SceneLog
                 const auto scene = RE::TESForm::LookupByID<RE::BGSScene>(a_event->sceneId);
                 const bool begin = a_event->type == 0;
                 // At the end the player may already be out of the scene: remember who began with the player instead.
-                bool        withPlayer = false;
-                std::string locks;
+                bool withPlayer = false;
                 {
                     std::scoped_lock l(g_lock);
                     if (begin) {
@@ -129,14 +128,15 @@ namespace EAT::SceneLog
                         withPlayer = g_playerScenes.erase(a_event->sceneId) > 0;
                         if (withPlayer && g_playerScenes.empty())
                             g_checkAt = clock::now() + kLeftoverDelay;
-                        locks = Locks();
                     }
                 }
                 if (begin)
                     SKSE::log::info("scene {:X} begins ({}, {}{})", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "");
-                else
+                else {
+                    const auto locks = Locks();
                     SKSE::log::info("scene {:X} ends ({}, {}{}){}", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "",
                         locks.empty() ? "" : "; player: " + locks);
+                }
                 return RE::BSEventNotifyControl::kContinue;
             }
         };

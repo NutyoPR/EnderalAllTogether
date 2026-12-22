@@ -271,7 +271,7 @@ namespace EAT::Voice
             events->AddEventSink<RE::TESTopicInfoEvent>(TopicSink::Get());
     }
 
-    void Apply(const std::string& a_message)
+    void Apply(std::uint32_t, std::string_view a_message)
     {
         // V|speaker|info
         const auto body = Msg::Body(a_message, Msg::kVoice);

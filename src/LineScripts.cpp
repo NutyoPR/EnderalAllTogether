@@ -151,7 +151,7 @@ namespace EAT::LineScripts
             events->AddEventSink<RE::TESTopicInfoEvent>(TopicSink::Get());
     }
 
-    void Apply(const std::string& a_message)
+    void Apply(std::uint32_t, std::string_view a_message)
     {
         // L|b|speaker|info or L|e|speaker|info
         const auto text = Msg::Body(a_message, Msg::kLineScript);

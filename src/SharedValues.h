@@ -17,7 +17,7 @@ namespace EAT::SharedValues
     // player. Party counters ("count:..." keys, AddSharedCount) travel as differences, "KC|key|difference"; a whole value
     // only ever raises them. ClaimCountDelta keeps how much of a counter this save applied (a value of its own, never
     // shared).
-    void Apply(std::uint32_t a_sender, const std::string& a_message);
+    void Apply(std::uint32_t a_sender, std::string_view a_message);
 
     // Sends all stored values (chunked) to one player who just joined.
     void QueueSnapshot(std::uint32_t a_to);

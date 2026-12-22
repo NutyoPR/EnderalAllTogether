@@ -5,53 +5,47 @@ upstream_ref.txt to the new version.
 
     python3 -I tools/upstream_check.py [<newer ref, default: development>] [--diff]
 
-A ref is a tag (2.1.4.4), a branch or a commit. Scripts that aren't in Enderal's sources (EAT's own) are skipped.
+A ref is a tag (2.1.4.4), a branch or a commit. Needs git: Enderal's repository is fetched shallow and without file
+contents into build/enderalse (only --diff downloads the changed files).
 """
-import difflib
 import os
+import subprocess
 import sys
-import urllib.error
-import urllib.request
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-RAW = "https://git.eddoursul.win/enderal/enderalse/raw/{kind}/{ref}/source/scripts/{name}"
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+REPO = os.path.join(ROOT, "build", "enderalse")
+URL = "https://git.eddoursul.win/enderal/enderalse.git"
 
 
-def fetch(ref, name):
-    """The script's text at ref, or None if it isn't there."""
-    kind = "commit" if len(ref) == 40 and all(c in "0123456789abcdef" for c in ref) else "tag" if ref[0].isdigit() else "branch"
-    try:
-        with urllib.request.urlopen(RAW.format(kind=kind, ref=ref, name=name), timeout=60) as r:
-            return r.read().decode("cp1252")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
+def git(*args):
+    return subprocess.run(["git", "-C", REPO, *args], check=True, capture_output=True, text=True).stdout
+
+
+def fetch(ref):
+    """The commit of ref, fetched if needed."""
+    spec = ["tag", ref] if ref[0].isdigit() and "." in ref else [ref]  # a version is a tag
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", *spec)
+    return git("rev-parse", "FETCH_HEAD^{commit}").strip()
 
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    show = "--diff" in sys.argv
     with open(os.path.join(ROOT, "tools", "upstream_ref.txt")) as f:
-        base = f.read().split()[0]
-    new = args[0] if args else "development"
-    folder = os.path.join(ROOT, "mod", "Source", "Scripts")
-    changed = skipped = 0
-    for name in sorted(os.listdir(folder), key=str.lower):
-        if not name.lower().endswith(".psc"):
-            continue
-        old = fetch(base, name)
-        if old is None:
-            skipped += 1
-            continue
-        now = fetch(new, name)
-        if now == old:
-            continue
-        changed += 1
-        print(f"{name}: {'removed' if now is None else 'changed'} in {new}")
-        if show and now is not None:
-            sys.stdout.writelines(difflib.unified_diff(old.splitlines(True), now.splitlines(True), f"{base}/{name}", f"{new}/{name}"))
-    print(f"{changed} override(s) changed upstream between {base} and {new} ({skipped} not in Enderal's sources)")
+        base_ref = f.read().split()[0]
+    new_ref = args[0] if args else "development"
+    if not os.path.isdir(os.path.join(REPO, ".git")):
+        os.makedirs(REPO, exist_ok=True)
+        git("init", "-q")
+        git("remote", "add", "origin", URL)
+    base, new = fetch(base_ref), fetch(new_ref)
+    ours = {name.lower() for name in os.listdir(os.path.join(ROOT, "mod", "Source", "Scripts")) if name.lower().endswith(".psc")}
+    changed = [path for path in git("diff", "--name-only", base, new, "--", "source/scripts").split("\n")
+               if path and os.path.basename(path).lower() in ours]
+    for path in changed:
+        print(path)
+        if "--diff" in sys.argv:
+            print(git("diff", base, new, "--", path))
+    print(f"{len(changed)} override(s) changed upstream between {base_ref} and {new_ref}")
 
 
 if __name__ == "__main__":

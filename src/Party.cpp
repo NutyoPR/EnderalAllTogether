@@ -163,8 +163,12 @@ namespace EAT::Party
         // vision waits there for an NPC only the leader's game moves): they run it from EnderalAllTogether.OnPartySceneStep.
         void ShareSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
         {
-            if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot() || a_step.empty())
+            if (a_step.empty())
                 return;
+            if (!Net::IsReferenceSnapshot() || !Net::HasPeersSnapshot()) {
+                SKSE::log::info("scene step {}: reached here ({}), not shared", a_step.c_str(), Net::HasPeersSnapshot() ? "member" : "solo");
+                return;
+            }
             SKSE::log::info("scene step {}: the party runs it too", a_step.c_str());
             Net::Queue(std::format("{}{}", Msg::kSceneStep, a_step.c_str()));
         }
@@ -174,7 +178,9 @@ namespace EAT::Party
         bool ClaimSceneStep(RE::StaticFunctionTag*, RE::BSFixedString a_step)
         {
             std::scoped_lock l(g_stepLock);
-            return g_claimedSteps.emplace(a_step.c_str()).second;
+            const bool       first = g_claimedSteps.emplace(a_step.c_str()).second;
+            SKSE::log::info("scene step {}: {}", a_step.c_str(), first ? "runs here" : "already ran here, skipped");
+            return first;
         }
 
         // The Myrad flight ended on this (the leader's) game: the others reset their copy of this player.
@@ -560,7 +566,7 @@ namespace EAT::Party
             ReceiveTravel(a_message);
         } else if (a_message.starts_with(Msg::kSceneStep)) {
             if (const auto step = Msg::Body(a_message, Msg::kSceneStep); !step.empty()) {
-                SKSE::log::info("partner's scene step {}: running it here", step);
+                SKSE::log::info("partner's scene step {}: handed to the scripts", step);
                 Papyrus::Call("OnPartySceneStep", RE::MakeFunctionArguments(RE::BSFixedString(std::string(step))));
             }
         }

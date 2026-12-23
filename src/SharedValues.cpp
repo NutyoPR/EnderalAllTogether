@@ -56,6 +56,24 @@ namespace EAT::SharedValues
             return !IsTransient(a_key) && !a_key.starts_with("tg:");
         }
 
+        // For the log. NPC keys and races hold decimal form IDs, every other line has them in hex.
+        std::string Describe(const std::string& a_key, std::int32_t a_value)
+        {
+            const bool race = a_key.starts_with("npcrace:");
+            if (!race && !a_key.starts_with("npcdead:"))
+                return std::format("{} = {}", a_key, a_value);
+            std::int32_t npc = 0;
+            ParseNumber(std::string_view(a_key).substr(a_key.find(':') + 1), npc);
+            return std::format("{} (npc {:X}) = {}{}", a_key, static_cast<std::uint32_t>(npc), a_value,
+                race ? std::format(" (race {:X})", static_cast<std::uint32_t>(a_value)) : std::string{});
+        }
+
+        // A tavern game's heartbeat comes every few seconds, and the bench has its own log.
+        bool IsLogged(std::string_view a_key)
+        {
+            return a_key != "tg:beat" && !IsTransient(a_key);
+        }
+
         bool ValidKey(std::string_view a_key)
         {
             return !a_key.empty() && a_key.size() <= kMaxKeyLength && a_key.find_first_of("|=;@\x1e") == std::string_view::npos;
@@ -74,10 +92,15 @@ namespace EAT::SharedValues
 
         void SetAndQueue(const std::string& a_key, std::int32_t a_value)
         {
+            bool changed = false;
             {
                 std::scoped_lock l(g_lock);
-                g_values[a_key] = a_value;
+                const auto [it, added] = g_values.try_emplace(a_key, a_value);
+                changed = added || it->second != a_value;
+                it->second = a_value;
             }
+            if (changed && IsLogged(a_key))
+                SKSE::log::info("sharing {}", Describe(a_key, a_value));
             Net::Queue(std::format("{}{}|{}", Msg::kValue, a_key, a_value));
         }
 
@@ -109,6 +132,7 @@ namespace EAT::SharedValues
                 if (a_delta == 0)
                     return value;
             }
+            SKSE::log::info("sharing counter {} {:+} -> {}", key, a_delta, value);
             Net::Queue(std::format("{}{}|{}", Msg::kCount, key, a_delta));
             return value;
         }
@@ -258,7 +282,8 @@ namespace EAT::SharedValues
                     return;
                 g_values[key] = value;
             }
-            SKSE::log::info("shared {} {} -> {} (from {}{})", key, old, value, a_sender, a_join ? ", joining" : "");
+            if (IsLogged(key))
+                SKSE::log::info("shared {}, was {} (from {}{})", Describe(key, value), old, a_sender, a_join ? ", joining" : "");
             Announce(key, value, a_join);
         }
     }

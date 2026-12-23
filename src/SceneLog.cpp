@@ -5,12 +5,14 @@
 #include <cstddef>
 #include <format>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
 
+#include "LogLimit.h"
 #include "Net.h"
 
 // CommonLib only declares these; the layouts are Skyrim Together's (Code/client/Games/Skyrim/Events/EventDispatcher.h),
@@ -24,6 +26,16 @@ namespace RE
         std::uint32_t type;      // 0C: 0 = begin, else end
     };
     static_assert(offsetof(TESSceneEvent, type) == 0xC);
+
+    struct TESSceneActionEvent
+    {
+        void*         callback;     // 00
+        std::uint32_t sceneId;      // 08
+        std::uint32_t actionIndex;  // 0C
+        std::uint32_t questId;      // 10
+        std::uint32_t aliasId;      // 14
+    };
+    static_assert(offsetof(TESSceneActionEvent, aliasId) == 0x14);
 
     struct TESScenePhaseEvent
     {
@@ -46,7 +58,7 @@ namespace EAT::SceneLog
         constexpr auto kLeftoverDelay = std::chrono::seconds(8);
 
         // How long a phase runs before what its NPCs are doing is written down, and again.
-        constexpr std::array kStalledAfter{ std::chrono::seconds(5), std::chrono::seconds(15), std::chrono::seconds(30) };
+        constexpr std::array kStalledAfter{ std::chrono::seconds(5), std::chrono::seconds(15), std::chrono::seconds(30), std::chrono::seconds(60), std::chrono::seconds(180) };
 
         struct RunningPhase
         {
@@ -61,6 +73,10 @@ namespace EAT::SceneLog
         RE::FormID                                   g_polledScene = 0;  // main thread: the player's scene at the last Tick
         std::unordered_set<RE::FormID>               g_playerScenes;   // scenes that began with the player and haven't ended
         std::unordered_map<RE::FormID, RunningPhase> g_phases;  // by scene
+        LogLimit                                     g_sceneLimit{ "scene", 60 };
+        LogLimit                                     g_questLimit{ "quest", 40 };
+        std::string                                  g_loggedLocks;     // main thread
+        RE::FormID                                   g_loggedPlace = 0;  // main thread: the player's interior or worldspace
 
         const char* Role()
         {
@@ -105,8 +121,8 @@ namespace EAT::SceneLog
                     add("fighting off");
             }
             if (const auto player = RE::PlayerCharacter::GetSingleton()) {
-                if (const float alpha = player->GetAlpha(); alpha < 0.99f)
-                    add(std::format("alpha {:.2f}", alpha));
+                if (player->GetAlpha() < 0.99f)
+                    add("see-through");
                 if (player->IsGhost())
                     add("ghost");
             }
@@ -130,6 +146,83 @@ namespace EAT::SceneLog
                 a_actor->IsMoving() ? "moving, " : "", pos.x, pos.y, pos.z, player ? pos.GetDistance(player->GetPosition()) : -1.0f);
         }
 
+        // Scenes that restart nonstop are cut short, never one with the player in it.
+        bool Allowed(RE::FormID a_scene)
+        {
+            {
+                std::scoped_lock l(g_lock);
+                if (g_playerScenes.contains(a_scene) || a_scene == g_polledScene)
+                    return true;
+            }
+            return g_sceneLimit.Allow(a_scene);
+        }
+
+        std::string Describe(const RE::BGSScene* a_scene, RE::BGSSceneAction* a_action)
+        {
+            constexpr std::array kTypes{ "dialogue", "package", "timer" };
+            const auto           type = std::to_underlying(a_action->GetType());
+            const auto           ref = a_scene->parentQuest ? a_scene->parentQuest->GetAliasedRef(a_action->actorID).get() : nullptr;
+            return std::format("{} {} of alias {} ({:X})", type >= 0 && static_cast<std::size_t>(type) < kTypes.size() ? kTypes[type] : "action",
+                a_action->index, a_action->actorID, ref ? ref->GetFormID() : 0);
+        }
+
+        // The actions of a phase that aren't complete: what it is waiting for, when it has no conditions of its own.
+        std::string Unfinished(const RE::BGSScene* a_scene, std::uint32_t a_phase)
+        {
+            constexpr std::uint8_t kComplete = 1 << 1;  // Skyrim Together's BGSSceneAction::IsComplete
+            std::string            out;
+            for (const auto action : a_scene->actions) {
+                if (!action || a_phase < action->startPhase || a_phase > action->endPhase || (action->unk14 & kComplete))
+                    continue;
+                if (!out.empty())
+                    out += ", ";
+                out += Describe(a_scene, action);
+            }
+            return out.empty() ? "none" : out;
+        }
+
+        // Main thread, just after a scene ended with a phase still running: who may have ended it.
+        void ReportCutShort(RE::FormID a_scene, std::uint32_t a_phase)
+        {
+            const auto scene = RE::TESForm::LookupByID<RE::BGSScene>(a_scene);
+            if (!scene || !scene->parentQuest)
+                return;
+            std::string who;
+            for (const auto alias : scene->actors) {
+                const auto ref = scene->parentQuest->GetAliasedRef(alias).get();
+                const auto actor = ref ? ref->As<RE::Actor>() : nullptr;
+                if (!actor)
+                    continue;
+                if (actor->IsDead())
+                    who += std::format(", {:X} dead", actor->GetFormID());
+                else if (actor->IsInCombat())
+                    who += std::format(", {:X} in combat", actor->GetFormID());
+                if (actor->IsDisabled())
+                    who += std::format(", {:X} disabled", actor->GetFormID());
+            }
+            SKSE::log::info("scene {:X} ended during phase {} of 0-{} ({}){}", a_scene, a_phase, scene->phases.empty() ? 0 : scene->phases.size() - 1, Role(), who);
+        }
+
+        // Main thread: what cutscenes take from the player and give back, and where the player goes.
+        void ReportPlayer()
+        {
+            if (auto locks = Locks(); locks != g_loggedLocks) {
+                SKSE::log::info("player: {} (was: {}; {})", locks.empty() ? "nothing locked" : locks, g_loggedLocks.empty() ? "nothing locked" : g_loggedLocks, Role());
+                g_loggedLocks = std::move(locks);
+            }
+            const auto player = RE::PlayerCharacter::GetSingleton();
+            const auto cell = player ? player->GetParentCell() : nullptr;
+            if (!cell)
+                return;
+            const auto         world = cell->IsInteriorCell() ? nullptr : player->GetWorldspace();
+            const RE::TESForm* place = world ? static_cast<const RE::TESForm*>(world) : cell;
+            if (place->GetFormID() != g_loggedPlace) {
+                g_loggedPlace = place->GetFormID();
+                const auto pos = player->GetPosition();
+                SKSE::log::info("player is in {} {:X} now, at ({:.0f}, {:.0f}, {:.0f})", world ? "worldspace" : "interior", g_loggedPlace, pos.x, pos.y, pos.z);
+            }
+        }
+
         // Main thread.
         void ReportStalledPhases()
         {
@@ -148,6 +241,10 @@ namespace EAT::SceneLog
                 const auto scene = RE::TESForm::LookupByID<RE::BGSScene>(id);
                 if (!scene || !scene->isPlaying || !scene->parentQuest)
                     continue;
+                if (!Allowed(id))
+                    continue;
+                SKSE::log::info("scene {:X} still in phase {} after {}s ({}): unfinished: {}", id, phase.index, kStalledAfter[phase.reports].count(),
+                    Role(), Unfinished(scene, phase.index));
                 for (const auto alias : scene->actors) {
                     const auto ref = scene->parentQuest->GetAliasedRef(alias).get();
                     const auto actor = ref ? ref->As<RE::Actor>() : nullptr;
@@ -174,7 +271,8 @@ namespace EAT::SceneLog
                 const auto scene = RE::TESForm::LookupByID<RE::BGSScene>(a_event->sceneId);
                 const bool begin = a_event->type == 0;
                 // At the end the player may already be out of the scene: remember who began with the player instead.
-                bool withPlayer = false;
+                bool                         withPlayer = false;
+                std::optional<std::uint32_t> cutShort;  // the phase that was still running
                 {
                     std::scoped_lock l(g_lock);
                     if (begin) {
@@ -185,11 +283,20 @@ namespace EAT::SceneLog
                             g_checkAt = {};
                         }
                     } else {
-                        g_phases.erase(a_event->sceneId);
+                        if (const auto it = g_phases.find(a_event->sceneId); it != g_phases.end()) {
+                            cutShort = it->second.index;
+                            g_phases.erase(it);
+                        }
                         withPlayer = g_playerScenes.erase(a_event->sceneId) > 0;
                         if (withPlayer && g_playerScenes.empty())
                             g_checkAt = clock::now() + kLeftoverDelay;
                     }
+                }
+                if (!withPlayer && !Allowed(a_event->sceneId))
+                    return RE::BSEventNotifyControl::kContinue;
+                if (cutShort) {
+                    if (const auto tasks = SKSE::GetTaskInterface())
+                        tasks->AddTask([id = a_event->sceneId, phase = *cutShort] { ReportCutShort(id, phase); });
                 }
                 if (begin) {
                     SKSE::log::info("scene {:X} begins ({}, {}{})", a_event->sceneId, Quest(scene), Role(), withPlayer ? ", with the player" : "");
@@ -223,7 +330,25 @@ namespace EAT::SceneLog
                     else if (const auto it = g_phases.find(a_event->sceneId); it != g_phases.end() && it->second.index == a_event->phaseIndex)
                         g_phases.erase(it);
                 }
-                SKSE::log::info("scene {:X} phase {} {}", a_event->sceneId, a_event->phaseIndex, begin ? "begins" : "ends");
+                if (Allowed(a_event->sceneId))
+                    SKSE::log::info("scene {:X} phase {} {}", a_event->sceneId, a_event->phaseIndex, begin ? "begins" : "ends");
+                return RE::BSEventNotifyControl::kContinue;
+            }
+        };
+
+        class ActionSink : public RE::BSTEventSink<RE::TESSceneActionEvent>
+        {
+        public:
+            static ActionSink* Get()
+            {
+                static ActionSink sink;
+                return &sink;
+            }
+
+            RE::BSEventNotifyControl ProcessEvent(const RE::TESSceneActionEvent* a_event, RE::BSTEventSource<RE::TESSceneActionEvent>*) override
+            {
+                if (a_event && Allowed(a_event->sceneId))
+                    SKSE::log::info("scene {:X} action {} done (alias {})", a_event->sceneId, a_event->actionIndex, a_event->aliasId);
                 return RE::BSEventNotifyControl::kContinue;
             }
         };
@@ -239,7 +364,7 @@ namespace EAT::SceneLog
 
             RE::BSEventNotifyControl ProcessEvent(const RE::TESQuestStageEvent* a_event, RE::BSTEventSource<RE::TESQuestStageEvent>*) override
             {
-                if (a_event)
+                if (a_event && g_questLimit.Allow(a_event->formID))
                     SKSE::log::info("quest {:X} stage {} ({})", a_event->formID, a_event->stage, Role());
                 return RE::BSEventNotifyControl::kContinue;
             }
@@ -253,18 +378,23 @@ namespace EAT::SceneLog
             return;
         events->AddEventSink<RE::TESSceneEvent>(SceneSink::Get());
         events->AddEventSink<RE::TESScenePhaseEvent>(PhaseSink::Get());
+        events->AddEventSink<RE::TESSceneActionEvent>(ActionSink::Get());
         events->AddEventSink<RE::TESQuestStageEvent>(StageSink::Get());
     }
 
     void Tick()
     {
         ReportStalledPhases();
+        ReportPlayer();
+        g_sceneLimit.Flush();
+        g_questLimit.Flush();
         // The player's own scene, asked every tick: doesn't depend on when the game puts the player into a scene
         // relative to its begin event.
         if (const auto player = RE::PlayerCharacter::GetSingleton()) {
             const auto current = player->GetCurrentScene();
             const auto id = current ? current->GetFormID() : 0;
             if (id != g_polledScene) {
+                SKSE::log::info("player: scene {:X} -> {:X} ({})", g_polledScene, id, Role());
                 std::scoped_lock l(g_lock);
                 if (id) {
                     g_lastScene = id;
@@ -296,5 +426,7 @@ namespace EAT::SceneLog
         g_polledScene = 0;
         g_playerScenes.clear();
         g_phases.clear();
+        g_loggedLocks.clear();
+        g_loggedPlace = 0;
     }
 }

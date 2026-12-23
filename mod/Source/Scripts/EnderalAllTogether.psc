@@ -68,6 +68,11 @@ Function ShareSceneStep(String asStep) global native
 ; the scene don't both run it.
 Bool Function ClaimSceneStep(String asStep) global native
 
+; A line in the plugin's log (EnderalAllTogether.log), for co-op steps that can go wrong. LogNpc adds the NPC's form ID and
+; name. Only behind IsLoaded(), or in functions the plugin runs.
+Function LogLine(String asLine) global native
+Function LogNpc(Actor akActor, String asLine) global native
+
 
 ; ---- helpers for patched scripts: safe without the plugin ----
 
@@ -105,11 +110,13 @@ EndFunction
 ; leader's game moves, so a member's own copy reached it too late. Stage 15 ends the vision; one started after it stays.
 Function MQ06StartVision(_00E_MQ06_Functions akMQ06) global
 	If !akMQ06 || akMQ06.GetStageDone(15)
+		LogLine("MQ06Vision skipped: stage 15 is done")
 		Return
 	EndIf
 	; A member elsewhere when the leader's vision starts keeps their own screen.
 	Actor kJespar = akMQ06._00E_MC_JesparREF
 	If kJespar && Game.GetPlayer().GetParentCell() != kJespar.GetParentCell()
+		LogLine("MQ06Vision skipped: this player isn't in Jespar's cell")
 		Return
 	EndIf
 	If !ClaimSceneStep("MQ06Vision")
@@ -135,6 +142,8 @@ Function OnPartySceneStep(String asStep) global
 		If kDustPit
 			kDustPit.EATPartyStep(asStep)
 		EndIf
+	Else
+		LogLine("scene step " + asStep + ": no script here runs it")
 	EndIf
 EndFunction
 
@@ -352,16 +361,25 @@ EndFunction
 ; left to its OnLoad, which calls this with abCheckLoaded False (Is3DLoaded can still be False there).
 ; 0 = the fight starts over: back to its own race.
 Function ApplySharedRace(Actor akActor, Bool abCheckLoaded = True) global
-	If !IsLoaded() || !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
+	If !IsLoaded() || !akActor
 		Return
 	EndIf
 	Int iRace = GetSharedValue("npcrace:" + akActor.GetFormID(), -1) ; -1: never shared
+	If akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
+		If iRace > 0
+			LogNpc(akActor, "shared race not applied now: dead " + akActor.IsDead() + ", loaded " + akActor.Is3DLoaded())
+		EndIf
+		Return
+	EndIf
 	Race kRace = Game.GetFormEx(iRace) as Race
 	If iRace == 0
 		kRace = akActor.GetActorBase().GetRace()
 	EndIf
 	If iRace != -1 && kRace && akActor.GetRace() != kRace
+		LogNpc(akActor, "changing to the shared race")
 		akActor.SetRace(kRace)
+	ElseIf iRace > 0
+		LogNpc(akActor, "shared race: nothing to do, race found " + (kRace != None))
 	EndIf
 EndFunction
 
@@ -371,17 +389,23 @@ EndFunction
 ; OnLoad. A shared race it doesn't have yet comes first, so it doesn't die in its old form: the NPC's
 ; OnRaceSwitchComplete then calls this again (as Arveldhiin's does).
 Function ApplySharedDeath(Actor akActor, Bool abCheckLoaded = True) global
-	If !IsLoaded() || !akActor || akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded()) || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
+	If !IsLoaded() || !akActor || GetSharedValue("npcdead:" + akActor.GetFormID(), 0) != 1
+		Return
+	EndIf
+	If akActor.IsDead() || (abCheckLoaded && !akActor.Is3DLoaded())
+		LogNpc(akActor, "shared death not applied now: dead " + akActor.IsDead() + ", loaded " + akActor.Is3DLoaded())
 		Return
 	EndIf
 	Race kRace = Game.GetFormEx(GetSharedValue("npcrace:" + akActor.GetFormID(), 0)) as Race
 	If kRace && akActor.GetRace() != kRace
+		LogNpc(akActor, "shared death waits for the shared race")
 		akActor.SetRace(kRace)
 		Return
 	EndIf
 	; KillEssential only ends it for unique NPCs, which most bosses aren't
 	akActor.GetActorBase().SetEssential(False)
 	akActor.Kill()
+	LogNpc(akActor, "killed for the shared death, dead now: " + akActor.IsDead())
 EndFunction
 
 ; A bounty board quest moved on in someone else's game: show the same objectives here (the stage itself is shared by

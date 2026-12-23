@@ -25,8 +25,18 @@ add_commonlibsse_plugin(${PROJECT_NAME}
         src/Work.cpp
         src/Keys.cpp
         src/Vision.cpp
-        src/SceneLog.cpp)
+        src/SceneLog.cpp
+        src/NpcLog.cpp)
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+# The commit, for the log: which build a player runs.
+execute_process(COMMAND git describe --always --dirty --exclude=*
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    OUTPUT_VARIABLE EAT_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT EAT_BUILD)
+    set(EAT_BUILD "unknown")
+endif()
+set_source_files_properties(src/main.cpp PROPERTIES COMPILE_DEFINITIONS "EAT_BUILD=\"${EAT_BUILD}\"")
 # Compiled once and reused by every source (it was force-included and compiled again for each).
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)

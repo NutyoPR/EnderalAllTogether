@@ -273,9 +273,13 @@ EndFunction
 
 Function EATPartyStep(String asStep)
 
-	If GetCurrentStageID() < 75 || (iDustPitStep < 2 && PlayerREF.GetParentCell() != NQR01_SC01_PlayerStartFightMarker.GetParentCell())
+	Bool bInPit = PlayerREF.GetParentCell() == NQR01_SC01_PlayerStartFightMarker.GetParentCell()
+	String sWhere = asStep + ": stage " + GetCurrentStageID() + ", own step " + iDustPitStep + ", in the pit " + bInPit
+	If GetCurrentStageID() < 75 || (iDustPitStep < 2 && !bInPit)
+		EnderalAllTogether.LogLine(sWhere + ", skipped")
 		Return ; a member elsewhere keeps their own screen
 	EndIf
+	EnderalAllTogether.LogLine(sWhere + ", runs")
 
 	If asStep == "DustPitHit1" || asStep == "DustPitHit2" || asStep == "DustPitStab"
 		EATCinematicBeat(asStep)
@@ -293,6 +297,7 @@ Function EATPartyStep(String asStep)
 			StartSC05()
 		EndIf
 	EndIf
+	EnderalAllTogether.LogLine(asStep + ": done, own step " + iDustPitStep)
 
 EndFunction
 

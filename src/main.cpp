@@ -9,6 +9,7 @@
 //   ObjectiveSync quest objectives shown, completed or failed outside stage fragments
 //   Party         scenes and travel: one machine places NPCs, releases and Myrad trips are shared, unstuck
 //   SceneLog      the story's timeline in the log: scenes, their phases, stages, what a cutscene left locked
+//   NpcLog        what happens to the NPCs nearby, in the log: down, dead, knocked over, race, weapons
 //   Voice         lines Skyrim Together doesn't get across: talking activators (a painting), dropped scene lines
 //   Vision        what a vision's start and end change in the world, done on the main thread
 //   Keys          the unstuck key (and the debug bench key)
@@ -21,7 +22,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <format>
 #include <functional>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -32,6 +35,7 @@
 #include "LineScripts.h"
 #include "Msg.h"
 #include "Net.h"
+#include "NpcLog.h"
 #include "ObjectiveSync.h"
 #include "Papyrus.h"
 #include "Party.h"
@@ -55,6 +59,12 @@ namespace
     std::atomic<std::uint32_t> g_loggedLeader{ 0 };
     bool                       g_hadPeers = false;  // main thread: last tick's HasPeers()
     bool                       g_onMainMenu = false;  // main thread: last frame's main menu state
+
+    // The save a kSaveGame or kPreLoadGame message is about.
+    std::string SaveName(const SKSE::MessagingInterface::Message* a_msg)
+    {
+        return a_msg->data ? std::string(static_cast<const char*>(a_msg->data), a_msg->dataLen) : "a save";
+    }
 
     bool AddTask(std::function<void()> a_task)
     {
@@ -130,6 +140,7 @@ namespace
         EAT::Voice::OnGameUnloaded();
         EAT::LineScripts::OnGameUnloaded();
         EAT::SceneLog::OnGameUnloaded();
+        EAT::NpcLog::OnGameUnloaded();
         EAT::SharedValues::OnGameUnloaded();
     }
 
@@ -208,6 +219,7 @@ namespace
             return;
         EAT::Work::Drain();  // state changes scripts asked for (vision starts...): all in this frame, also when alone
         EAT::SceneLog::Tick();  // also when alone: a cutscene's leftovers are worth knowing solo too
+        EAT::NpcLog::Tick();
         if (!connected)
             return;
         const auto now = steady_clock::now();
@@ -237,10 +249,14 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
-    SKSE::Init(a_skse);
+    // A new file per launch; the last ones stay (EnderalAllTogether.1.log is the launch before).
+    SKSE::Init(a_skse, { .logRotate = 9 });
+    // The log's times are local: with the UTC time here, two players' logs can be lined up.
+    SKSE::log::info("build {}, started {:%F %T} UTC", EAT_BUILD, floor<seconds>(system_clock::now()));
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);
+    SKSE::GetPapyrusInterface()->Register(EAT::NpcLog::RegisterPapyrus);
     EAT::SharedValues::RegisterSerialization(OnGameUnloaded);
 
     SKSE::GetMessagingInterface()->RegisterListener([](SKSE::MessagingInterface::Message* a_msg) {
@@ -261,14 +277,20 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
             // Also without Skyrim Together: the vision natives wait for the work queue, which Frame() runs.
             std::thread(Worker).detach();
             break;
+        case SKSE::MessagingInterface::kSaveGame:
+            SKSE::log::info("saving {}", SaveName(a_msg));
+            break;
         case SKSE::MessagingInterface::kPreLoadGame:
+            SKSE::log::info("loading {}", SaveName(a_msg));
             OnGameUnloaded();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
+            SKSE::log::info("{}", a_msg->data ? "save loaded" : "the save didn't load");
             if (a_msg->data)  // the load worked (a failed one leaves the game on the main menu)
                 OnGameLoaded();
             break;
         case SKSE::MessagingInterface::kNewGame:
+            SKSE::log::info("new game");
             OnGameLoaded();
             break;
         default:

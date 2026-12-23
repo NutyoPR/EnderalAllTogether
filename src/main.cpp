@@ -252,7 +252,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     // A new file per launch; the last ones stay (EnderalAllTogether.1.log is the launch before).
     SKSE::Init(a_skse, { .logRotate = 9 });
     // The log's times are local: with the UTC time here, two players' logs can be lined up.
-    SKSE::log::info("build {}, started {:%F %T} UTC", EAT_BUILD, floor<seconds>(system_clock::now()));
+    SKSE::log::info("build {}, started {} UTC", EAT_BUILD, std::format("{:%F %T}", floor<seconds>(system_clock::now())));
     SKSE::GetPapyrusInterface()->Register(EAT::SharedValues::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Party::RegisterPapyrus);
     SKSE::GetPapyrusInterface()->Register(EAT::Vision::RegisterPapyrus);

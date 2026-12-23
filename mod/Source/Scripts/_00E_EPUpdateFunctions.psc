@@ -193,6 +193,8 @@ State RealPlayer
 			While !IsInCombat() && Game.IsActivateControlsEnabled() && !Player.IsDead() && (isdead == False) && (iLevelUpsNeeded > 0)
 				if SKSE.GetVersion() == 0 || UI.IsMenuOpen("Dialogue Menu") == False
 					levelUp()
+				else
+					Utility.WaitMenuMode(0.2) ; EAT: it checked nonstop until the dialogue closed
 				endif
 			EndWhile
 		EndIf

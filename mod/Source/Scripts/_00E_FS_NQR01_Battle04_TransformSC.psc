@@ -45,6 +45,15 @@ Event OnDeath(Actor akKiller)
 	If EnderalAllTogether.RunsHere()
 		EnderalAllTogether.ShareDeath(Self)
 	EndIf
+	; only the game that took her axes has them here
+	If kLeftAxe
+		Self.AddItem(kLeftAxe, 1, True)
+		kLeftAxe = None
+	EndIf
+	If kRightAxe
+		Self.AddItem(kRightAxe, 1, True)
+		kRightAxe = None
+	EndIf
 EndEvent
 
 Event OnEnterBleedout()
@@ -69,14 +78,16 @@ Event OnEnterBleedout()
 		Self.PlayIdle(IdleDrinkPotion)
 		Utility.Wait(5)
 		Self.SetGhost(False)
-		; EAT: the race change drops them here only, her copies kept holding the axes
-		Weapon kLeft = Self.GetEquippedWeapon(True)
-		Weapon kRight = Self.GetEquippedWeapon()
-		If kLeft
-			Self.UnequipItemEx(kLeft, 2, True) ; both can be the same axe
+		; EAT: the werewolf spell equips her axes again and her copies keep holding them, so she loses them until she dies
+		kLeftAxe = Self.GetEquippedWeapon(True)
+		kRightAxe = Self.GetEquippedWeapon()
+		If kLeftAxe
+			Self.UnequipItemEx(kLeftAxe, 2, True) ; both can be the same axe
+			Self.RemoveItem(kLeftAxe, 1, True)
 		EndIf
-		If kRight
-			Self.UnequipItemEx(kRight, 1, True)
+		If kRightAxe
+			Self.UnequipItemEx(kRightAxe, 1, True)
+			Self.RemoveItem(kRightAxe, 1, True)
 		EndIf
 		AbWerewolf.Cast(Self, Self)
 		WerewolfChange.Cast(Self, Self)
@@ -100,6 +111,8 @@ EndEvent
 float fHealthMultiplicator = 2.0
 int iUnarmedDamage = 40
 int iDamageResist = 70
+Weapon kLeftAxe
+Weapon kRightAxe
 
 bool Property bTransformed Auto Hidden Conditional
 bool Property bTransformedFinished Auto Hidden Conditional

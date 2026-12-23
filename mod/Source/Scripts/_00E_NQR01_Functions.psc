@@ -52,6 +52,7 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 	
 		UnregisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_01, "PowerAttack_Start_End")
 		bAnimationFired = true
+		EATShareStep("DustPitHit1")
 		_00E_FS_NQR05_TharaelTeleportShock.Apply()
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_01, FS_NQR01_Tharael_Teleport_01, false)
 		_00E_FS_NQR01_TharaelIntro.Add()
@@ -76,6 +77,7 @@ Event OnAnimationEvent(ObjectReference akSource, string asEventName)
 		
 		UnregisterForAnimationEvent(FS_NQR01_Cinematic_Fake_Tharael_02, "PowerAttack_Start_End")
 		bAnimationFired = true
+		EATShareStep("DustPitHit2")
 		; Utility.Wait(0.15)
 		Teleport(FS_NQR01_Cinematic_Fake_Tharael_02, FS_NQR01_Tharael_Teleport_02, false)
 		Wait(0.35)
@@ -208,6 +210,7 @@ Function Stab()
 	; Utility.Wait(0.1)
 	
 	if _00E_SC_TharaelREF.PlayIdleWithTarget(pa_1HMKillMoveGiantA, _00E_NQR01_Battle05_Parent)
+		EATShareStep("DustPitStab")
 		MAGIllusionReleaseAimedSDM.Play(_00E_SC_TharaelREF)
 		_00E_FS_NQR05_TharaelTeleportShock.Apply()
 		_00E_SC_TharaelREF.SetAlpha(1.0)
@@ -274,7 +277,9 @@ Function EATPartyStep(String asStep)
 		Return ; a member elsewhere keeps their own screen
 	EndIf
 
-	If asStep == "DustPitGiant"
+	If asStep == "DustPitHit1" || asStep == "DustPitHit2" || asStep == "DustPitStab"
+		EATCinematicBeat(asStep)
+	ElseIf asStep == "DustPitGiant"
 		NQR01_SC01_Battle_04_CageDoor.SetOpen(True)
 		FS_NQR01_Battle05_CageOpenerREF.Disable() ; Skyrim Together hands her to a member once she's gone on the leader's game, and she'd fight
 	ElseIf asStep == "DustPitFight"
@@ -288,6 +293,66 @@ Function EATPartyStep(String asStep)
 			StartSC05()
 		EndIf
 	EndIf
+
+EndFunction
+
+; EAT: Tharael's attack on the beast as a member sees it. Their scene waits forever for the beast's walk to end (a copy
+; runs no packages) and never gets here. The leader's game moves everyone, this only plays the sounds and effects.
+Function EATCinematicBeat(String asStep)
+
+	If iDustPitStep >= 1
+		Return
+	EndIf
+
+	If asStep == "DustPitHit1"
+		_00E_FS_NQR05_TharaelTeleportShock.Apply()
+		EATTeleportEffects(FS_NQR01_Cinematic_Fake_Tharael_01, False)
+		_00E_FS_NQR01_TharaelIntro.Add()
+		Wait(0.35)
+		WPNImpactBladeVsFlesh.Play(_00E_NQR01_Battle05_Parent)
+		_00E_NPCOorbaya_HitHeavyM.Play(_00E_NQR01_Battle05_Parent)
+		Wait(0.45)
+		_00E_FS_NQR01_CrowdGaspM.Play(PlayerREF)
+		EATTeleportEffects(FS_NQR01_Cinematic_Fake_Tharael_01, True)
+	ElseIf asStep == "DustPitHit2"
+		EATTeleportEffects(FS_NQR01_Cinematic_Fake_Tharael_02, False)
+		Wait(0.35)
+		WPNImpactBladeVsFlesh.Play(_00E_NQR01_Battle05_Parent)
+		_00E_NPCOorbaya_HitM.Play(_00E_NQR01_Battle05_Parent)
+		_00E_NQR01_Battle05_Parent.PlayImpactEffect(PHYBodyDragon)
+		Game.ShakeCamera()
+		EATTeleportEffects(FS_NQR01_Cinematic_Fake_Tharael_02, True)
+	Else
+		MAGIllusionReleaseAimedSDM.Play(_00E_SC_TharaelREF)
+		_00E_FS_NQR05_TharaelTeleportShock.Apply()
+		_00E_FS_NQR05_TharaelMaterializeFXS.Play(_00E_SC_TharaelREF)
+		MAGIllusionFearExplosionSDM.Play(_00E_SC_TharaelREF)
+		Wait(2.0)
+		If iDustPitStep >= 1
+			Return
+		EndIf
+		_SlowMotion(2)
+		_00E_BloodyFXShader.Play(_00E_SC_TharaelREF)
+		Wait(2.6)
+		If iDustPitStep >= 1
+			Return
+		EndIf
+		Death()
+	EndIf
+
+EndFunction
+
+; Teleport() without the move
+Function EATTeleportEffects(Actor akActor, Bool abOut)
+
+	If abOut
+		_00E_FS_Tharael_DematerializeFXS.Play(akActor)
+		Wait(0.2)
+	Else
+		_00E_FS_NQR05_TharaelTeleportShockSmallIMOD.Apply()
+		_00E_FS_NQR05_TharaelMaterializeFXS.Play(akActor)
+	EndIf
+	MAGIllusionReleaseAimedSDM.Play(akActor)
 
 EndFunction
 
@@ -306,6 +371,9 @@ EndFunction
 Function Attack01()
 
 	If iDustPitStep >= 1 ; EAT: the leader's fight is on, don't take the controls again
+		Return
+	EndIf
+	If !EnderalAllTogether.RunsHere() ; EAT: the leader's game moves everyone, see EATCinematicBeat
 		Return
 	EndIf
 	Game.DisablePlayerControls()
@@ -693,6 +761,7 @@ Function TharaelStartCombat()
 	SetObjectiveDisplayed(35, False, False)
 	SetObjectiveDisplayed(40)
 	_00E_SC_TharaelREF.SetGhost(False)
+	_00E_SC_TharaelREF.SetAlpha(1.0) ; EAT: a scene that broke off after the second hit left him invisible
 	Teleport(_00E_SC_TharaelREF, FS_NQR01_TharaelBeamMarker01, true)
 	FS_NQR01_Cinematic_Fake_Tharael_01.Disable()
 	FS_NQR01_Cinematic_Fake_Tharael_02.Disable()

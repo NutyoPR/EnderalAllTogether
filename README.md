@@ -30,7 +30,7 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 
 ## Feature set
 
-### Your character stays yours
+### character
 - Skill books, talent tomes and memory point books only count for the player who read them.
 - Class abilities (Ghostwalk, Eldritch Blood, Well of Life, Fire Arrows), Flashpowder, Mesmerize and the Drifter,
   Druid, Brute and Nightwolf affinities only affect their user, not everyone else in the party.
@@ -40,7 +40,7 @@ https://wiki.tiltedphoques.com/tilted-online/general-information/playguide
 - Meditating no longer pulls the other player into the meditation realm with you.
 - Levels, skills, talent points and learning points are never shared. It's co-op, not one character for two people.
 
-### One journal for the whole party
+### journal 
 - **Objectives:** every objective shown, completed or failed in one player's journal shows up in everyone's, no matter
   which script set it. Skyrim Together only shares quest stages, which isn't enough for Enderal.
 - **Counters:** collection quests (artifacts, black stones, clues, pages and similar) count for the whole party, and

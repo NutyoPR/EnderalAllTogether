@@ -60,13 +60,21 @@ Event OnEnterBleedout()
 
 	; a member's copy: the leader's game transforms her (see the notes at the top), only her scene waits for this
 	If !EnderalAllTogether.RunsHere()
-		bTransformed = True
+		If !bTransformed
+			bTransformed = True
+			Self.SetGhost(True) ; as below
+			Utility.Wait(7)
+			Self.SetGhost(False)
+		EndIf
 		Return
 	EndIf
 
 	if !bTransformed
 
 		bTransformed = True
+		If EnderalAllTogether.IsLoaded() && EnderalAllTogether.InCoop()
+			Self.SetGhost(True) ; EAT: a party kept hitting her while she kneels
+		EndIf
 		Utility.Wait(2)
 		If EnderalAllTogether.IsLoaded()
 			EnderalAllTogether.ShareSceneStep("RagaKneels") ; EAT: the members show EATTransformEffects
@@ -114,6 +122,7 @@ EndEvent
 ; lends its shader: cast here, it would change her race itself.
 Function EATTransformEffects()
 
+	Self.KnockAreaEffect(1, 1024) ; the leader's game can't knock this player down
 	ObjectReference kExplosion = Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01)
 	EnderalAllTogether.LogNpc(Self, "kneels, explosion placed " + (kExplosion != None) + ", 3D loaded " + Self.Is3DLoaded())
 	Utility.Wait(7.25) ; 5 until the spell, 2.25 until its shader

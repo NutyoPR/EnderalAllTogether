@@ -60,7 +60,10 @@ Event OnEnterBleedout()
 
 	; a member's copy: the leader's game transforms her (see the notes at the top), only her scene waits for this
 	If !EnderalAllTogether.RunsHere()
-		bTransformed = True
+		If !bTransformed
+			bTransformed = True
+			EATTransformEffects()
+		EndIf
 		Return
 	EndIf
 
@@ -103,6 +106,20 @@ Event OnEnterBleedout()
 	EndIf
 
 EndEvent
+
+; EAT: the transformation as a member sees it, timed like the leader's above. The werewolf spell only lends its shader:
+; cast here, it would change her race itself.
+Function EATTransformEffects()
+
+	Utility.Wait(2)
+	Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01)
+	Utility.Wait(7.25) ; 5 until the spell, 2.25 until its shader
+	EffectShader kShader = Game.GetFormFromFile(0x000EBECD, "Skyrim.esm") as EffectShader
+	If kShader && !Self.IsDead()
+		kShader.Play(Self, 4.0)
+	EndIf
+
+EndFunction
 
 ;=====================================================================================
 ;              							PROPERTIES                  					 

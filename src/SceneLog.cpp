@@ -255,6 +255,19 @@ namespace EAT::SceneLog
             }
         }
 
+        // Slow motion on this game: a cutscene's slowdown that never starts, ends early or stays on.
+        void ReportTimeSpeed()
+        {
+            static float last = 1.0f;
+            const float  speed = RE::BSTimer::QGlobalTimeMultiplier();
+            if (speed == last)
+                return;
+            // only the ends of a gradual change
+            if ((speed < 1.0f) != (last < 1.0f))
+                SKSE::log::info("game speed: {} -> {} ({})", last, speed, Role());
+            last = speed;
+        }
+
         class SceneSink : public RE::BSTEventSink<RE::TESSceneEvent>
         {
         public:
@@ -386,6 +399,7 @@ namespace EAT::SceneLog
     {
         ReportStalledPhases();
         ReportPlayer();
+        ReportTimeSpeed();
         g_sceneLimit.Flush();
         g_questLimit.Flush();
         // The player's own scene, asked every tick: doesn't depend on when the game puts the player into a scene

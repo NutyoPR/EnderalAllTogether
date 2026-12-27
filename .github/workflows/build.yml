@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore: ['*.md', 'docs/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,15 +19,30 @@ jobs:
       - name: Check script user flags (a gap crashes Open Papyrus before 1.1.1)
         run: python -I tools/pex_flaggaps.py mod/Scripts
       - uses: ilammy/msvc-dev-cmd@v1
+      # CommonLibSSE takes 13 of the build's 17 minutes and rarely changes, so its compiled library is kept, together
+      # with the vcpkg packages. A new compiler, CommonLibSSE commit or build setting makes a new one.
+      - name: Name the kept CommonLibSSE
+        id: kept
+        shell: bash
+        run: |
+          settings=$(sed '/^add_subdirectory(extern\/CommonLibSSE-NG)/q' CMakeLists.txt | cat - vcpkg.json .github/workflows/build.yml | sha256sum | cut -c1-16)
+          echo "key=commonlib-${VCToolsVersion:?}-$(git rev-parse HEAD:extern/CommonLibSSE-NG)-$settings" >> "$GITHUB_OUTPUT"
+          mkdir -p .kept/vcpkg
+      - uses: actions/cache/restore@v6
+        id: restore
+        with:
+          path: .kept
+          key: ${{ steps.kept.outputs.key }}
       - uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: 6fdd23fa0a9479a9f9a1c48178696f60cf39255d
       - name: Configure
         env:
-          VCPKG_BINARY_SOURCES: clear
+          VCPKG_BINARY_SOURCES: clear;files,${{ github.workspace }}\.kept\vcpkg,readwrite
         run: >
           cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          "-DCOMMONLIB_PREBUILT_DIR:PATH=$env:GITHUB_WORKSPACE/.kept/commonlib"
           -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: vcpkg logs on failure
         if: failure()
@@ -36,6 +52,29 @@ jobs:
             ForEach-Object { "=== $($_.FullName)"; Get-Content $_ -Tail 30 }
       - name: Build
         run: cmake --build build
+      # The layout CommonLibSSE's cmake/Prebuilt.cmake expects. It compares the compiler version itself and builds from
+      # source when that doesn't match. No library here means it used its own published one.
+      - name: Keep CommonLibSSE
+        id: keep
+        if: steps.restore.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          lib=build/extern/CommonLibSSE-NG/CommonLibSSE.lib
+          [ -f "$lib" ] || exit 0
+          src=extern/CommonLibSSE-NG; out=.kept/commonlib
+          mkdir -p $out/lib $out/extern/openvr
+          cp "$lib" $src/extern/openvr/lib/win64/openvr_api.lib $out/lib/
+          cp -r $src/include $out/
+          cp -r $src/extern/openvr/headers $out/extern/openvr/
+          version=$(sed -nE 's/^set\(CMAKE_CXX_COMPILER_VERSION "([0-9.]+)"\)/\1/p' build/CMakeFiles/*/CMakeCXXCompiler.cmake)
+          echo "${version:?}" > $out/TOOLSET_VERSION.txt
+          echo msvc > $out/TOOLCHAIN_ID.txt
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v6
+        if: steps.keep.outputs.built == 'true'
+        with:
+          path: .kept
+          key: ${{ steps.kept.outputs.key }}
       - name: Stage
         run: |
           New-Item -ItemType Directory out -Force | Out-Null

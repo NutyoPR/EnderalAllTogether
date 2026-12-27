@@ -142,6 +142,11 @@ Function OnPartySceneStep(String asStep) global
 		If kDustPit
 			kDustPit.EATPartyStep(asStep)
 		EndIf
+	ElseIf asStep == "RagaKneels"
+		_00E_FS_NQR01_Battle04_TransformSC kRaga = Game.GetFormFromFile(0x00043C13, "Skyrim.esm") as _00E_FS_NQR01_Battle04_TransformSC
+		If kRaga
+			kRaga.EATTransformEffects()
+		EndIf
 	Else
 		LogLine("scene step " + asStep + ": no script here runs it")
 	EndIf

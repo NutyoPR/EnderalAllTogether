@@ -60,10 +60,7 @@ Event OnEnterBleedout()
 
 	; a member's copy: the leader's game transforms her (see the notes at the top), only her scene waits for this
 	If !EnderalAllTogether.RunsHere()
-		If !bTransformed
-			bTransformed = True
-			EATTransformEffects()
-		EndIf
+		bTransformed = True
 		Return
 	EndIf
 
@@ -71,10 +68,16 @@ Event OnEnterBleedout()
 
 		bTransformed = True
 		Utility.Wait(2)
+		If EnderalAllTogether.IsLoaded()
+			EnderalAllTogether.ShareSceneStep("RagaKneels") ; EAT: the members show EATTransformEffects
+		EndIf
 		Self.SetGhost(True)
 		Self.RestoreActorValue("Health", Self.GetBaseActorValue("Health"))
 		Self.KnockAreaEffect(1, 1024)
-		Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01) 
+		ObjectReference kExplosion = Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01)
+		If EnderalAllTogether.IsLoaded()
+			EnderalAllTogether.LogNpc(Self, "gets up, explosion placed " + (kExplosion != None))
+		EndIf
 		Self.StopCombat()
 		Self.StopCombatAlarm()
 		Self.EvaluatePackage()
@@ -107,12 +110,12 @@ Event OnEnterBleedout()
 
 EndEvent
 
-; EAT: the transformation as a member sees it, timed like the leader's above. The werewolf spell only lends its shader:
-; cast here, it would change her race itself.
+; EAT: the transformation as a member sees it, from the moment the leader's game has her kneel. The werewolf spell only
+; lends its shader: cast here, it would change her race itself.
 Function EATTransformEffects()
 
-	Utility.Wait(2)
-	Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01)
+	ObjectReference kExplosion = Self.PlaceAtMe(PowerRacialWoodElfCommandAnimalExplosion01)
+	EnderalAllTogether.LogNpc(Self, "kneels, explosion placed " + (kExplosion != None) + ", 3D loaded " + Self.Is3DLoaded())
 	Utility.Wait(7.25) ; 5 until the spell, 2.25 until its shader
 	EffectShader kShader = Game.GetFormFromFile(0x000EBECD, "Skyrim.esm") as EffectShader
 	If kShader && !Self.IsDead()

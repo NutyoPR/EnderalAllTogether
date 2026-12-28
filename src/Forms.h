@@ -25,4 +25,11 @@ namespace EAT
         const auto topic = a_info ? a_info->parentTopic : nullptr;
         return topic && topic->data.subtype.get() == RE::DIALOGUE_DATA::Subtype::kScene;
     }
+
+    // What an NPC shouts in a fight: attacks, hits, taunts, its death. False when it has no topic.
+    inline bool IsCombatLine(const RE::TESTopicInfo* a_info)
+    {
+        const auto topic = a_info ? a_info->parentTopic : nullptr;
+        return topic && topic->data.type.get() == RE::DIALOGUE_TYPE::kCombat;
+    }
 }

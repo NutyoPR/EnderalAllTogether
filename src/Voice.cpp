@@ -253,6 +253,9 @@ namespace EAT::Voice
                 // An NPC's lines outside scenes aren't shared at all: they reach the others through Skyrim Together.
                 // A talking activator can't say whether it's in a scene the way an actor can: its topic tells (the Dust
                 // Pit's commentator announces fights in a scene, his remarks on single hits are plain Say lines).
+                // An NPC's shouts in a fight aren't scene lines, even while it fights in a scene: every copy has its own.
+                if (npc && IsCombatLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID)))
+                    return RE::BSEventNotifyControl::kContinue;
                 const bool sceneLine = activator ? IsSceneLine(RE::TESForm::LookupByID<RE::TESTopicInfo>(a_event->topicInfoFormID)) : InScene(npc);
                 const bool share = Net::HasPeersSnapshot() && (sceneLine ? Net::IsReferenceSnapshot() : activator);
                 if (share) {

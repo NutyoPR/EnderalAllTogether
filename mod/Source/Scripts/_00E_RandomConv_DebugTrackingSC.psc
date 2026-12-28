@@ -8,13 +8,6 @@ Scriptname _00E_RandomConv_DebugTrackingSC extends Quest Conditional
 Event OnStoryDialogue(Location akLocation, ObjectReference akActor1, ObjectReference akActor2)
 	SpamCount += 1
 
-	; EAT: the cooldown otherwise only starts when the scene ends. A conversation whose scene never ends (seen in co-op)
-	; restarted 15 times a second, each restart sent to the party. Untested: helps only if the story manager checks it.
-	If SpamCount > MAX_SPAM_COUNT
-		OnSceneEnd()
-		Return
-	EndIf
-
 	RegisterForModEvent("IdleChatterOff", "OnIdleChatterOff")
 	If NextQuestGlobal
 		RegisterForModEvent("NextRandomConversationGlobalChanged", "OnNextRandomConversationGlobalChanged")
@@ -84,6 +77,14 @@ Function OnSceneStart()
 EndFunction
 
 Function OnSceneEnd()
+	; EAT: SpamCount can't stop a scene that ends before it begins, the game resets it with every quest start. The global stays.
+	If RunCount == 0 && NextQuestGlobal
+		Float retryTime = GameDaysPassed.GetValue() + 0.02
+		If NextQuestGlobal.GetValue() < retryTime
+			NextQuestGlobal.SetValue(retryTime)
+		EndIf
+	EndIf
+
 	If SpamCount > MAX_SPAM_COUNT
 		Float nextTime = GameDaysPassed.GetValue() + 0.25
 
